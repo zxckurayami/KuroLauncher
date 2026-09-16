@@ -4,7 +4,8 @@ const fs = require('fs')
 
 const repoRoot = path.join(__dirname, '..')
 const isWin = process.platform === 'win32'
-const localElectron = path.join(repoRoot, 'node_modules', '.bin', isWin ? 'electron.cmd' : 'electron')
+const localElectronBin = path.join(repoRoot, 'node_modules', '.bin', isWin ? 'electron.cmd' : 'electron')
+const localElectronExe = isWin ? path.join(repoRoot, 'node_modules', 'electron', 'dist', 'electron.exe') : localElectronBin
 const electronEnv = { ...process.env }
 delete electronEnv.ELECTRON_RUN_AS_NODE
 
@@ -17,11 +18,13 @@ function spawnElectron(cmd, args, opts = {}) {
   })
 }
 
-if (fs.existsSync(localElectron)) {
+if (isWin && fs.existsSync(localElectronExe)) {
+  spawnElectron(localElectronExe, ['.'])
+} else if (fs.existsSync(localElectronBin)) {
   // On Windows the .cmd wrapper needs a shell to be executed correctly.
   const opts = {}
   if (isWin) opts.shell = true
-  spawnElectron(localElectron, ['.'], opts)
+  spawnElectron(localElectronBin, ['.'], opts)
 } else {
   // Fallback: try global `electron` first, then `npx electron`.
   const tryGlobal = spawn('electron', ['.'], { stdio: 'inherit', shell: isWin, env: electronEnv })

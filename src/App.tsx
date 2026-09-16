@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
+import { useLauncherActivity } from './useLauncherActivity'
+import type { LauncherProgress } from './launcher-activity'
 const logoIcon = new URL('../logo/KuroLauncher.png', import.meta.url).href
 const heroReleaseArtwork = new URL('./assets/hero-release.png', import.meta.url).href
 const heroWorkshopArtwork = new URL('./assets/hero-workshop.png', import.meta.url).href
@@ -11,7 +13,7 @@ const nevercraftAuthorCardArtwork = new URL('./assets/nevercraft-author-card.png
 const newsUpdateArtwork = new URL('./assets/news-update.png', import.meta.url).href
 const newsReleaseArtwork = new URL('./assets/news-release.png', import.meta.url).href
 const newsBoostArtwork = new URL('./assets/news-boost.png', import.meta.url).href
-const APP_VERSION = '0.4.0'
+const APP_VERSION = '0.5.0'
 
 type LauncherLanguage = 'ru' | 'en'
 type LauncherFontStyle = 'classic' | 'minecraft'
@@ -51,13 +53,21 @@ type Settings = {
   fontStyle?: LauncherFontStyle
   javaPath: string
   ram: string
-  accent?: 'red' | 'violet' | 'white'
+  accent?: 'red' | 'pink' | 'violet' | 'white'
   fullscreen: boolean
   kuroBoost?: boolean
   kuroBoostPreset?: 'ai'
   profileName?: string
   profileStatus?: string
   avatarDataUrl?: string
+}
+
+type SystemMemory = {
+  totalBytes: number
+  availableBytes: number
+  totalGB: number
+  availableGB: number
+  source: string
 }
 
 type AuthState = {
@@ -433,10 +443,35 @@ function formatProfileRam(profile: Profile, settings: Settings) {
   return `RAM: ${formatRamLabel(profile.ram)}`
 }
 
-const addonCategoryLabels: Record<string, string> = {
+type AddonCategoryKey = 'mods' | 'resourcepacks' | 'shaderpacks'
+type ModpackCenterCategory = 'overview' | AddonCategoryKey
+
+const addonCategoryLabels: Record<AddonCategoryKey, string> = {
   mods: 'Моды',
   resourcepacks: 'Ресурспаки',
   shaderpacks: 'Шейдеры'
+}
+
+function isNeoForgeMinecraftVersionPotentiallySupported(versionId: string) {
+  const match = String(versionId || '').match(/^(\d+)\.(\d+)(?:\.(\d+))?$/)
+  if (!match) return false
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  const patch = Number(match[3] || 0)
+  if (major >= 26) return true
+  return major === 1 && (minor > 20 || (minor === 20 && patch >= 1))
+}
+
+const addonCategoryEmptyMessages: Record<AddonCategoryKey, string> = {
+  mods: 'В этой сборке пока нет модов.',
+  resourcepacks: 'В этой сборке пока нет ресурспаков.',
+  shaderpacks: 'В этой сборке пока нет шейдеров.'
+}
+
+function getAddonCategoryIcon(type?: string): IconName {
+  if (type === 'resourcepacks') return 'folder'
+  if (type === 'shaderpacks') return 'spark'
+  return 'mods'
 }
 
 function createAddonBuckets() {
@@ -458,6 +493,10 @@ function getProfileModpackKey(profile?: Profile | null) {
   if (!profile?.modpackPath) return profile?.id || ''
   const parts = profile.modpackPath.split(/[\\/]/).filter(Boolean)
   return parts[parts.length - 1] || profile.id
+}
+
+function isAddonCategoryKey(value?: string): value is AddonCategoryKey {
+  return value === 'mods' || value === 'resourcepacks' || value === 'shaderpacks'
 }
 
 function getAuthorProfileId(pack: AuthorModpack) {
@@ -485,14 +524,14 @@ function formatLoaderName(loader?: string, loaderVersion?: string) {
 }
 
 function formatAddonType(type?: string) {
-  return addonCategoryLabels[type || ''] || type || 'Дополнение'
+  return isAddonCategoryKey(type) ? addonCategoryLabels[type] : type || 'Дополнение'
 }
 
-const modrinthProjectTypeLabels: Record<string, string> = {
-  mod: 'Мод',
-  modpack: 'Модпак',
-  resourcepack: 'Ресурспак',
-  shader: 'Шейдер'
+const modrinthProjectTypeLabels: Record<string, Record<LauncherLanguage, string>> = {
+  mod: { ru: 'Мод', en: 'Mod' },
+  modpack: { ru: 'Модпак', en: 'Modpack' },
+  resourcepack: { ru: 'Ресурспак', en: 'Resource pack' },
+  shader: { ru: 'Шейдер', en: 'Shader' }
 }
 
 const modrinthVersionTypeLabels: Record<string, string> = {
@@ -501,8 +540,114 @@ const modrinthVersionTypeLabels: Record<string, string> = {
   alpha: 'Альфа'
 }
 
-function formatModrinthProjectType(type?: string) {
-  return modrinthProjectTypeLabels[type || ''] || type || 'Проект'
+const modrinthLoaderCategorySlugs = new Set([
+  'bukkit',
+  'bungeecord',
+  'datapack',
+  'fabric',
+  'folia',
+  'forge',
+  'liteloader',
+  'minecraft',
+  'modloader',
+  'neoforge',
+  'paper',
+  'purpur',
+  'quilt',
+  'rift',
+  'spigot',
+  'sponge',
+  'velocity',
+  'waterfall'
+])
+
+const modrinthCategoryLabels: Record<string, Record<LauncherLanguage, string>> = {
+  adventure: { ru: 'Приключения', en: 'Adventure' },
+  audio: { ru: 'Аудио', en: 'Audio' },
+  blocks: { ru: 'Блоки', en: 'Blocks' },
+  challenging: { ru: 'Сложные', en: 'Challenging' },
+  combat: { ru: 'Бой', en: 'Combat' },
+  cursed: { ru: 'Cursed', en: 'Cursed' },
+  decoration: { ru: 'Декор', en: 'Decoration' },
+  economy: { ru: 'Экономика', en: 'Economy' },
+  equipment: { ru: 'Снаряжение', en: 'Equipment' },
+  fabric: { ru: 'Fabric', en: 'Fabric' },
+  fantasy: { ru: 'Фэнтези', en: 'Fantasy' },
+  forge: { ru: 'Forge', en: 'Forge' },
+  food: { ru: 'Еда', en: 'Food' },
+  fonts: { ru: 'Шрифты', en: 'Fonts' },
+  'game-mechanics': { ru: 'Механики', en: 'Game mechanics' },
+  gui: { ru: 'Интерфейс', en: 'GUI' },
+  items: { ru: 'Предметы', en: 'Items' },
+  'kitchen-sink': { ru: 'Kitchen Sink', en: 'Kitchen Sink' },
+  library: { ru: 'Библиотеки', en: 'Library' },
+  lightweight: { ru: 'Лёгкие', en: 'Lightweight' },
+  magic: { ru: 'Магия', en: 'Magic' },
+  management: { ru: 'Управление', en: 'Management' },
+  minigame: { ru: 'Мини-игры', en: 'Minigame' },
+  mobs: { ru: 'Мобы', en: 'Mobs' },
+  models: { ru: 'Модели', en: 'Models' },
+  multiplayer: { ru: 'Мультиплеер', en: 'Multiplayer' },
+  neoforge: { ru: 'NeoForge', en: 'NeoForge' },
+  optimization: { ru: 'Оптимизация', en: 'Optimization' },
+  quilt: { ru: 'Quilt', en: 'Quilt' },
+  quests: { ru: 'Квесты', en: 'Quests' },
+  realistic: { ru: 'Реализм', en: 'Realistic' },
+  storage: { ru: 'Хранилища', en: 'Storage' },
+  technology: { ru: 'Технологии', en: 'Technology' },
+  transportation: { ru: 'Транспорт', en: 'Transportation' },
+  utility: { ru: 'Утилиты', en: 'Utility' },
+  'vanilla-plus': { ru: 'Vanilla+', en: 'Vanilla+' },
+  worldgen: { ru: 'Генерация мира', en: 'World generation' }
+}
+
+function formatModrinthProjectType(type?: string, language: LauncherLanguage = 'ru') {
+  return modrinthProjectTypeLabels[type || '']?.[language] || type || (language === 'en' ? 'Project' : 'Проект')
+}
+
+function normalizeModrinthCategorySlug(category?: unknown) {
+  return String(category || '').trim().toLowerCase()
+}
+
+function getModrinthCategoryList(project?: any) {
+  const rawCategories = [
+    project?.primary_category,
+    project?.loader_type,
+    ...(Array.isArray(project?.display_categories) ? project.display_categories : []),
+    ...(Array.isArray(project?.categories) ? project.categories : [])
+  ]
+
+  const seen = new Set<string>()
+  return rawCategories
+    .map(normalizeModrinthCategorySlug)
+    .filter((category) => {
+      if (!category || seen.has(category)) return false
+      seen.add(category)
+      return true
+    })
+}
+
+function getModrinthPrimaryCategory(project?: any) {
+  const categories = getModrinthCategoryList(project)
+  return categories.find((category) => !modrinthLoaderCategorySlugs.has(category)) || categories[0] || ''
+}
+
+function humanizeModrinthCategory(category: string) {
+  return category
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`)
+    .join(' ')
+}
+
+function formatModrinthCategory(category?: string, language: LauncherLanguage = 'ru') {
+  const normalized = normalizeModrinthCategorySlug(category)
+  if (!normalized) return language === 'en' ? 'Uncategorized' : 'Без категории'
+  return modrinthCategoryLabels[normalized]?.[language] || humanizeModrinthCategory(normalized)
+}
+
+function formatModrinthProjectCategory(project?: any, language: LauncherLanguage = 'ru') {
+  return formatModrinthCategory(getModrinthPrimaryCategory(project), language)
 }
 
 function formatCompactNumber(value?: number) {
@@ -510,14 +655,15 @@ function formatCompactNumber(value?: number) {
   return new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(number)
 }
 
-function formatModrinthDate(value?: string, language: LauncherLanguage = 'ru') {
+function formatModrinthDate(value?: string, language: LauncherLanguage = 'ru', month: 'short' | 'long' = 'short') {
   if (!value) return language === 'en' ? 'Date not specified' : 'Дата не указана'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return language === 'en' ? 'Date not specified' : 'Дата не указана'
   return new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', {
     day: 'numeric',
-    month: 'short',
-    year: 'numeric'
+    month,
+    year: 'numeric',
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(value) ? { timeZone: 'UTC' } : {})
   }).format(date)
 }
 
@@ -604,7 +750,7 @@ function getProjectGalleryImages(project: any) {
 }
 
 function normalizeAccent(accent?: string): NonNullable<Settings['accent']> {
-  if (accent === 'violet' || accent === 'white') return accent
+  if (accent === 'pink' || accent === 'violet' || accent === 'white') return accent
   return 'red'
 }
 
@@ -681,16 +827,17 @@ const uiTranslations: Record<string, string> = {
   'Сохранить профиль': 'Save profile',
   'Выйти к созданию': 'Back to creation',
   'Авто (рекомендуется)': 'Auto (recommended)',
-  'Авторские проекты открыты': 'Author projects are open',
-  '13 мая 2026 г.': 'May 13, 2026',
-  '14 мая 2026 г.': 'May 14, 2026',
+  'KuroLauncher 0.5.0 вышел': 'KuroLauncher 0.5.0 is out',
+  '16 сентября 2026 г.': 'September 16, 2026',
+  'Поиск Modrinth...': 'Searching Modrinth...',
+  'Обновление': 'Update',
   'Сборки': 'Projects',
-  'Раздел авторских проектов теперь показывает не только личные сборки: здесь есть место для NeverCraft, будущих коллабов и гостевых релизов сообщества.': 'The Author Projects section now covers more than personal modpacks: it has room for NeverCraft, future collabs, and guest releases from the community.',
-  'Лаунчер говорит на двух языках': 'The launcher speaks two languages',
+  'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.': '0.5.0 adds Modpack Center, installed add-on search, and fixes CurseForge modpack installation.',
+  'Менеджер дополнений стал удобнее': 'Add-on management is easier now',
+  'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.': 'Search downloaded mods, resource packs, and shaders inside the selected pack, plus jump straight to installing new add-ons.',
+  'Интерфейс стал ровнее': 'The interface feels cleaner',
   'Интерфейс': 'Interface',
-  'Добавлен выбор русского и английского языка, переведены основные разделы, а переключение больше не ломает подписи вроде «Профили».': 'Russian and English language selection has been added, core sections are translated, and switching languages no longer breaks labels like “Profiles”.',
-  'Настройки и мастерская отполированы': 'Settings and workshop polished',
-  'Настройки выровнены, добавлен выбор классического или Minecraft-шрифта, кнопка папки игры стала аккуратнее, а карточки модов компактнее.': 'Settings are aligned, classic and Minecraft font options were added, the game folder button is cleaner, and mod cards are more compact.',
+  'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.': 'Glow, themes, accents, the logo, and workshop blocks were aligned so the launcher feels steadier across fonts and themes.',
   'Готово': 'Ready',
   'Выберите модпак': 'Select modpack',
   'Загрузка релиза': 'Loading release',
@@ -778,17 +925,55 @@ const uiTranslations: Record<string, string> = {
   'Установленные': 'Installed',
   'Нет установленных версий': 'No installed versions',
   'Удалить': 'Delete',
+  'Включить': 'Enable',
+  'Отключить': 'Disable',
+  'Включен': 'Enabled',
+  'Отключен': 'Disabled',
+  'Пусто': 'Empty',
   'Запустить': 'Launch',
   'Настроить': 'Configure',
   'Создайте профиль для запуска': 'Create a profile to launch',
   'Назад к созданию': 'Back to creation',
   'Сохранить настройки профиля': 'Save profile settings',
   'Цель установки': 'Install target',
+  'Центр модпака': 'Modpack Center',
+  'Управление сборкой': 'Pack management',
+  'Профиль, запуск и файлы выбранного модпака в одном месте.': 'Profile, launch, and files for the selected modpack in one place.',
+  'файлов': 'files',
+  'Выберите сборку': 'Choose pack',
   'Перед установкой модов, ресурспаков или шейдеров выберите модпак.': 'Select a modpack before installing mods, resource packs, or shaders.',
+  'Путь не указан': 'Path not specified',
+  'Всего': 'Total',
+  'Включено': 'Enabled',
+  'Отключено': 'Disabled',
+  'Активен': 'Active',
+  'Только файлы': 'Files only',
+  'Запустить сборку': 'Launch pack',
+  'Найти дополнения': 'Find add-ons',
+  'Удалить сборку': 'Delete pack',
+  'Найти скачанное дополнение': 'Find downloaded add-on',
+  'Поиск внутри сборки': 'Search inside pack',
+  'Очистить поиск': 'Clear search',
+  'Найдено в сборке': 'Found in pack',
+  'Ничего не найдено в сборке.': 'Nothing found in this pack.',
+  'Попробуйте изменить запрос или выбрать другую категорию.': 'Try changing the query or selecting another category.',
+  'Разделы центра модпака': 'Modpack Center sections',
+  'Сводка': 'Summary',
+  'В этой сборке пока нет модов.': 'This pack has no mods yet.',
+  'В этой сборке пока нет ресурспаков.': 'This pack has no resource packs yet.',
+  'В этой сборке пока нет шейдеров.': 'This pack has no shaders yet.',
+  'Найдите дополнения в Modrinth и установите их в выбранную сборку.': 'Find add-ons in Modrinth and install them into the selected pack.',
+  'Нет выбранного модпака': 'No modpack selected',
+  'Выберите модпак выше или создайте новый, чтобы управлять файлами сборки.': 'Choose a modpack above or create a new one to manage pack files.',
+  'Браузер Modrinth готов к поиску дополнений': 'Modrinth browser is ready to search add-ons',
   'Создать свой модпак': 'Create your modpack',
   'Название': 'Name',
   'Например Kuro Survival': 'For example Kuro Survival',
+  'Версия Minecraft': 'Minecraft version',
   'Модлоадер': 'Mod loader',
+  'Версия модлоадера': 'Mod loader version',
+  'Выберите версию Minecraft для модпака': 'Select a Minecraft version for the modpack',
+  'Выберите версию модлоадера': 'Select a mod loader version',
   'Не требуется': 'Not required',
   'Создать модпак': 'Create modpack',
   'Браузер Modrinth': 'Modrinth browser',
@@ -865,6 +1050,7 @@ const uiTranslations: Record<string, string> = {
   'Акцент': 'Accent',
   'Интерфейс, запуск и поведение лаунчера.': 'Interface, launch, and launcher behavior.',
   'Красный': 'Red',
+  'Розовый': 'Pink',
   'Фиолетовый': 'Violet',
   'Белый': 'White',
   'Выберите акцент': 'Select accent',
@@ -881,6 +1067,7 @@ const uiTranslations: Record<string, string> = {
   'Майнкрафт': 'Minecraft',
   'Выберите шрифт': 'Select font',
   'Память (RAM)': 'Memory (RAM)',
+  'RAM системы': 'System RAM',
   'Файлы игры': 'Game files',
   'Папка Minecraft с версиями, модами, ресурсами и логами.': 'Minecraft folder with versions, mods, resources, and logs.',
   'Открыть папку игры': 'Open game folder',
@@ -1257,6 +1444,10 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
       showAlert('Введите имя и выберите версию профиля')
       return
     }
+    if (!isEditMode && formData.loader !== 'vanilla' && !loaderVersionLoading && availableLoaderVersions.length === 0) {
+      showAlert(`Для Minecraft ${formData.versionId} нет доступных версий ${formatLoaderName(formData.loader)}`)
+      return
+    }
     onSave(formData)
   }
 
@@ -1322,11 +1513,8 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
         <div className="form-group">
           <label className="form-label">Версия загрузчика</label>
           {(() => {
-            const mcParts = formData.versionId.split('.')
-            const mcMajor = parseInt(mcParts[1] || '0', 10)
-            const mcMinor = parseInt(mcParts[2] || '0', 10)
             const neoforgeUnsupported = formData.loader === 'neoforge' && formData.versionId &&
-              (mcMajor < 20 || (mcMajor === 20 && mcMinor < 1))
+              !isNeoForgeMinecraftVersionPotentiallySupported(formData.versionId)
 
             if (neoforgeUnsupported) {
               return (
@@ -1414,21 +1602,31 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
   )
 }
 
-  const ramOptions = [
-    { value: 'auto', label: 'Авто (рекомендуется)' },
-    { value: '2G', label: '2 GB' },
-    { value: '3G', label: '3 GB' },
-    { value: '4G', label: '4 GB' },
-    { value: '6G', label: '6 GB' },
-    { value: '8G', label: '8 GB' },
-    { value: '12G', label: '12 GB' },
-    { value: '16G', label: '16 GB' }
-  ]
+function buildRamOptions(totalGB: number | null, savedValues: Array<string | undefined> = []) {
+  const commonValues = [2, 3, 4, 6, 8, 10, 12, 16, 24, 32, 48, 64]
+  const detectedTotal = totalGB && Number.isFinite(totalGB) ? Math.max(1, Math.round(totalGB)) : null
+  const values = new Set<number>()
 
-  const profileRamOptions = [
-    { value: 'global', label: 'Как в настройках лаунчера' },
-    ...ramOptions
+  for (const value of commonValues) {
+    if (detectedTotal === null || value <= detectedTotal) values.add(value)
+  }
+  if (detectedTotal !== null) values.add(detectedTotal)
+
+  for (const savedValue of savedValues) {
+    const match = String(savedValue || '').trim().match(/^(\d+)G$/i)
+    if (match) values.add(Math.max(1, Number(match[1])))
+  }
+
+  return [
+    { value: 'auto', label: 'Авто (рекомендуется)' },
+    ...Array.from(values)
+      .sort((a, b) => a - b)
+      .map((value) => ({
+        value: `${value}G`,
+        label: detectedTotal === value ? `${value} GB (всего в системе)` : `${value} GB`
+      }))
   ]
+}
 
   const getSystemTheme = (): 'dark' | 'light' => {
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -1473,28 +1671,28 @@ function normalizeSettings(settings?: Partial<Settings> | null): Settings {
 
 const newsItems = [
   {
-    title: 'Авторские проекты открыты',
-    tag: 'Сборки',
-    date: '14 мая 2026 г.',
+    title: 'KuroLauncher 0.5.0 вышел',
+    tag: 'Обновление',
+    date: '2026-09-16',
     icon: 'spark' as IconName,
     image: newsUpdateArtwork,
-    body: 'Раздел авторских проектов теперь показывает не только личные сборки: здесь есть место для NeverCraft, будущих коллабов и гостевых релизов сообщества.'
+    body: 'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.'
   },
   {
-    title: 'Лаунчер говорит на двух языках',
-    tag: 'Интерфейс',
-    date: '14 мая 2026 г.',
-    icon: 'globe' as IconName,
+    title: 'Менеджер дополнений стал удобнее',
+    tag: 'Модпаки',
+    date: '2026-09-16',
+    icon: 'mods' as IconName,
     image: newsReleaseArtwork,
-    body: 'Добавлен выбор русского и английского языка, переведены основные разделы, а переключение больше не ломает подписи вроде «Профили».'
+    body: 'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.'
   },
   {
-    title: 'Настройки и мастерская отполированы',
-    tag: 'Мастерская',
-    date: '14 мая 2026 г.',
+    title: 'Интерфейс стал ровнее',
+    tag: 'Интерфейс',
+    date: '2026-09-16',
     icon: 'refresh' as IconName,
     image: newsBoostArtwork,
-    body: 'Настройки выровнены, добавлен выбор классического или Minecraft-шрифта, кнопка папки игры стала аккуратнее, а карточки модов компактнее.'
+    body: 'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.'
   }
 ]
 
@@ -1505,16 +1703,15 @@ function App() {
   const [installed, setInstalled] = useState<InstalledVersion[]>([])
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [settings, setSettings] = useState<Settings>(defaultSettings)
+  const [systemMemory, setSystemMemory] = useState<SystemMemory | null>(null)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
-  const [status, setStatus] = useState<string>('Готово')
+  const { status, tone: statusTone, isBusy, progressInfo, setStatus, setIsBusy, setProgressInfo, reportProgress } = useLauncherActivity()
   const [auth, setAuth] = useState<AuthState>({ email: '', loggedIn: false })
   const [loginState, setLoginState] = useState({ email: '', password: '' })
   const [registerMode, setRegisterMode] = useState(false)
   const [activeHeroIndex, setActiveHeroIndex] = useState(0)
   const [heroAutoplayResetKey, setHeroAutoplayResetKey] = useState(0)
   const [installingVersion, setInstallingVersion] = useState<string | null>(null)
-  const [isBusy, setIsBusy] = useState(false)
-  const [progressInfo, setProgressInfo] = useState<{ label: string; current?: number; total?: number } | null>(null)
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null)
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null)
 
@@ -1526,6 +1723,8 @@ function App() {
   const [versionFilter, setVersionFilter] = useState<string>('all')
   const [versionSearch, setVersionSearch] = useState<string>('')
   const [gameRunning, setGameRunning] = useState(false)
+  const launchLifecycleRef = useRef<'idle' | 'preparing' | 'running' | 'exited'>('idle')
+  const hasLaunchExited = () => launchLifecycleRef.current === 'exited'
   const [modrinthQuery, setModrinthQuery] = useState<string>('')
   const [modrinthSearchVersion, setModrinthSearchVersion] = useState<string>('')
   const [modrinthSearchLoader, setModrinthSearchLoader] = useState<string>('')
@@ -1558,6 +1757,8 @@ function App() {
   const [modpackCreateLoaderVersions, setModpackCreateLoaderVersions] = useState<Array<{ value: string; label: string }>>([])
   const [modpackCreateLoading, setModpackCreateLoading] = useState(false)
   const [modpackCreateLoaderLoading, setModpackCreateLoaderLoading] = useState(false)
+  const [modpackCenterCategory, setModpackCenterCategory] = useState<ModpackCenterCategory>('overview')
+  const [modpackCenterSearch, setModpackCenterSearch] = useState('')
   const [expandedModpacks, setExpandedModpacks] = useState<Set<string>>(new Set())
   const [standaloneExpanded, setStandaloneExpanded] = useState(true)
   const [openAddonCategories, setOpenAddonCategories] = useState<Record<string, string>>({})
@@ -1569,12 +1770,23 @@ function App() {
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void; onCancel?: () => void } | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const appRootRef = useRef<HTMLDivElement | null>(null)
+  const themeReadyRef = useRef(false)
+  const modrinthBrowserRef = useRef<HTMLDivElement | null>(null)
+  const modrinthSearchInputRef = useRef<HTMLInputElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const skinViewerContainerRef = useRef<HTMLDivElement | null>(null)
   const viewerRef = useRef<any>(null)
   const viewerIdRef = useRef<number>(0)
   const launcherLanguage = settings.language || 'ru'
   const launcherFontStyle = settings.fontStyle || 'classic'
+  const ramOptions = useMemo(
+    () => buildRamOptions(systemMemory?.totalGB || null, [settings.ram, ...profiles.map((profile) => profile.ram)]),
+    [systemMemory?.totalGB, settings.ram, profiles]
+  )
+  const profileRamOptions = useMemo(
+    () => [{ value: 'global', label: 'Как в настройках лаунчера' }, ...ramOptions],
+    [ramOptions]
+  )
 
   // Custom confirm dialog - doesn't steal focus like window.confirm
   const showConfirm = (message: string): Promise<boolean> => {
@@ -1679,8 +1891,8 @@ function App() {
     [profiles, featuredVersionId]
   )
   const featuredInstalled = installed.some((item) => item.id === featuredVersionId)
-  const ramLabel = formatRamStat(settings.ram)
-  const ramBarWidth = getRamStatWidth(settings.ram)
+  const ramLabel = systemMemory ? `${systemMemory.totalGB} GB` : formatRamStat(settings.ram)
+  const ramBarWidth = systemMemory ? '100%' : getRamStatWidth(settings.ram)
   const kuroBoostEnabled = settings.kuroBoost !== false
   const setKuroBoost = (enabled: boolean) => {
     setSettings((current) => ({
@@ -1797,6 +2009,30 @@ function App() {
     }
   ]
   const activeHeroSlide = heroSlides[activeHeroIndex] || heroSlides[0]
+  const renderHeroContent = (slide: typeof activeHeroSlide, measurement = false) => (
+    <>
+      <span className="hero-kicker">{slide.kicker}</span>
+      <h1>{slide.title}</h1>
+      <p>{slide.body}</p>
+      <div className="hero-meta-row">
+        {slide.meta.map((item) => <span key={item}>{item}</span>)}
+      </div>
+      <div className="hero-actions">
+        {slide.actions.map((action) => (
+          <button
+            key={action.id}
+            className={`btn btn-${action.variant}`}
+            disabled={measurement || action.disabled}
+            tabIndex={measurement ? -1 : undefined}
+            onClick={measurement ? undefined : action.onClick}
+          >
+            <Icon name={action.icon} />
+            {action.label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
   const changeHeroSlide = (nextIndex: number | ((index: number) => number)) => {
     if (heroSlides.length < 1) return
     setHeroAutoplayResetKey((key) => key + 1)
@@ -1869,6 +2105,7 @@ function App() {
 
   useEffect(() => {
     const currentId = ++viewerIdRef.current
+    let resizeObserver: ResizeObserver | null = null
 
     if (activeTab === 'Skins' && skinViewerContainerRef.current) {
       const container = skinViewerContainerRef.current
@@ -1886,51 +2123,62 @@ function App() {
 
       const initViewer = async () => {
         if (currentId !== viewerIdRef.current) return
+        let viewer: any = null
         try {
           const mod: any = await import('skinview3d')
           const SkinViewer = mod.SkinViewer || mod.default?.SkinViewer || mod.default
-          const createOrbitControls = mod.createOrbitControls || mod.default?.createOrbitControls
           if (!SkinViewer) throw new Error('SkinViewer not found')
 
           if (currentId !== viewerIdRef.current) return
 
-          const viewer = new SkinViewer({
-            domElement: container,
-            width: 176,
-            height: 352,
-            skinUrl,
-            model: skinModel === 'slim' ? 'slim' : 'classic',
-            detectModel: false,
-            background: settings.theme === 'light' ? 0xf0f0f0 : 0x1a1a1a
+          const canvas = document.createElement('canvas')
+          canvas.className = 'skin-viewer-surface'
+          container.appendChild(canvas)
+          const getViewerSize = () => ({
+            width: Math.max(176, Math.round(container.clientWidth || 176)),
+            height: Math.max(240, Math.round(container.clientHeight || 300))
           })
+          const initialSize = getViewerSize()
+          viewer = new SkinViewer({
+            canvas,
+            width: initialSize.width,
+            height: initialSize.height,
+            zoom: 0.9,
+            enableControls: true
+          })
+
+          viewer.controls.enableZoom = true
+          viewer.controls.enablePan = false
+          viewer.controls.minDistance = 28
+          viewer.controls.maxDistance = 80
+
+          await viewer.loadSkin(skinUrl, {
+            model: skinModel === 'slim' ? 'slim' : 'default'
+          })
+          viewer.resetCameraPose()
           
           if (currentId !== viewerIdRef.current) {
-            viewer.destroy()
+            viewer.dispose()
             return
           }
           
           viewerRef.current = viewer
-
-          if (createOrbitControls) {
-            try {
-              viewerRef.current.controls = createOrbitControls(viewer)
-            } catch {}
-          }
-
-          const applySlim = () => {
-            try {
-              if (viewer.playerObject && viewer.playerObject.skin) {
-                viewer.playerObject.skin.slim = skinModel === 'slim'
+          if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(() => {
+              if (currentId !== viewerIdRef.current || !viewer || viewer.disposed) return
+              const nextSize = getViewerSize()
+              if (viewer.width !== nextSize.width || viewer.height !== nextSize.height) {
+                viewer.setSize(nextSize.width, nextSize.height)
               }
-            } catch {}
+            })
+            resizeObserver.observe(container)
           }
-
-          applySlim()
-          setTimeout(() => {
-            if (currentId === viewerIdRef.current) applySlim()
-          }, 100)
         } catch (e) {
           if (currentId !== viewerIdRef.current) return
+          try {
+            if (viewer && typeof viewer.dispose === 'function') viewer.dispose()
+          } catch {}
+          container.innerHTML = ''
           const img = document.createElement('img')
           img.src = skinDataUrl || profileSkinUrl || defaultSteveSkinUrl
           img.style.width = '160px'
@@ -1945,13 +2193,17 @@ function App() {
     }
 
     return () => {
+      resizeObserver?.disconnect()
       if (currentId === viewerIdRef.current) {
         if (skinViewerContainerRef.current) {
           skinViewerContainerRef.current.innerHTML = ''
         }
         try {
-          if (viewerRef.current && typeof viewerRef.current.destroy === 'function') viewerRef.current.destroy()
-          if (viewerRef.current && viewerRef.current.controls && typeof viewerRef.current.controls.dispose === 'function') viewerRef.current.controls.dispose()
+          if (viewerRef.current && typeof viewerRef.current.dispose === 'function') {
+            viewerRef.current.dispose()
+          } else if (viewerRef.current && typeof viewerRef.current.destroy === 'function') {
+            viewerRef.current.destroy()
+          }
         } catch {}
         viewerRef.current = null
       }
@@ -2025,6 +2277,12 @@ function App() {
     setProfiles(updatedProfiles)
     const storedSettings = await window.launcher.getSettings()
     setSettings(normalizeSettings(storedSettings))
+    try {
+      const detectedMemory = await window.launcher.getSystemMemory()
+      if (detectedMemory?.totalGB) setSystemMemory(detectedMemory)
+    } catch (error) {
+      console.warn('Не удалось определить системную память', error)
+    }
     setSettingsLoaded(true)
     const authState = await window.launcher.getAuthState()
     setAuth(authState)
@@ -2143,6 +2401,7 @@ function App() {
 
   async function searchModrinth(page = 1) {
     setModrinthLoading(true)
+    setStatus('Поиск Modrinth...')
     setModrinthPage(page)
     try {
       const data = await window.launcher.searchModrinth(modrinthQuery, {
@@ -2511,6 +2770,67 @@ function App() {
     return { modpacks, standalone, standaloneTotal }
   }, [modrinthInstalledAddons, modpackProfiles])
 
+  const selectedModpackKey = useMemo(
+    () => getProfileModpackKey(selectedModpackProfile),
+    [selectedModpackProfile]
+  )
+
+  const selectedModpackCenter = useMemo(() => {
+    if (!selectedModpackProfile) return null
+    const existingPack = selectedModpackKey ? organizedAddons.modpacks[selectedModpackKey] : null
+    if (existingPack) return existingPack
+
+    return {
+      key: selectedModpackKey || selectedModpackProfile.id,
+      title: selectedModpackProfile.name,
+      gameVersion: selectedModpackProfile.versionId,
+      loader: selectedModpackProfile.loader,
+      loaderVersion: selectedModpackProfile.loaderVersion || '',
+      categories: createAddonBuckets(),
+      total: 0,
+      profile: selectedModpackProfile
+    }
+  }, [organizedAddons.modpacks, selectedModpackKey, selectedModpackProfile])
+
+  const selectedModpackStats = useMemo(() => {
+    const categories = selectedModpackCenter?.categories || createAddonBuckets()
+    const addons = (Object.values(categories) as any[][]).flat()
+    const enabled = addons.filter((addon) => addon.enabled).length
+
+    return {
+      total: addons.length,
+      enabled,
+      disabled: addons.length - enabled,
+      mods: categories.mods.length,
+      resourcepacks: categories.resourcepacks.length,
+      shaderpacks: categories.shaderpacks.length
+    }
+  }, [selectedModpackCenter])
+
+  const selectedModpackSearchResults = useMemo(() => {
+    const query = modpackCenterSearch.trim().toLowerCase()
+    if (!query || !selectedModpackCenter) return []
+
+    const categories = selectedModpackCenter.categories || createAddonBuckets()
+    return (Object.values(categories) as any[][])
+      .flat()
+      .filter((addon) => {
+        const searchable = [
+          addon.name,
+          addon.path,
+          addon.type,
+          formatAddonType(addon.type),
+          addon.origin?.projectTitle,
+          addon.origin?.modpackId
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+
+        return searchable.includes(query)
+      })
+  }, [modpackCenterSearch, selectedModpackCenter])
+
   async function deleteModpack(modpackKey: string, modpackTitle: string) {
     if (await showConfirm(`Удалить модпак "${modpackTitle}" и все его дополнения?`)) {
       try {
@@ -2538,30 +2858,109 @@ function App() {
   }
 
   async function toggleAddon(addon: any) {
+    setStatus(`${addon.enabled ? 'Отключение' : 'Включение'} ${addon.name}...`)
     try {
       await window.launcher.toggleInstalledAddon(addon.type, addon.name, !addon.enabled, addon.path)
       await loadInstalledAddons() // Reload to get updated state
-    } catch (error) {
+      setStatus(`${addon.name}: ${addon.enabled ? 'отключено' : 'включено'}`)
+    } catch (error: any) {
       console.error('Failed to toggle addon:', error)
+      setStatus(`Ошибка изменения дополнения: ${error?.message || 'проверьте доступ'}`)
     }
   }
 
   async function deleteAddon(addon: any) {
     if (await showConfirm(`Удалить ${addon.name}?`)) {
+      setStatus(`Удаление ${addon.name}...`)
       try {
         await window.launcher.deleteInstalledAddon(addon.type, addon.name, addon.path)
         await loadInstalledAddons() // Reload to get updated state
-      } catch (error) {
+        setStatus(`Дополнение ${addon.name} удалено`)
+      } catch (error: any) {
         console.error('Failed to delete addon:', error)
+        setStatus(`Ошибка удаления дополнения: ${error?.message || 'проверьте доступ'}`)
       }
     }
   }
 
+  function openSelectedModpackProfile() {
+    if (!selectedModpackProfile) return
+    setSelectedProfile(selectedModpackProfile.id)
+    setEditingProfileId(selectedModpackProfile.id)
+    setActiveTab('Profiles')
+  }
+
+  function focusModpackAddonSearch() {
+    const targetType = modpackCenterCategory === 'resourcepacks'
+      ? 'resourcepack'
+      : modpackCenterCategory === 'shaderpacks'
+        ? 'shader'
+        : 'mod'
+
+    setModrinthBrowserView('search')
+    setModrinthSearchType(targetType)
+    setStatus('Браузер Modrinth готов к поиску дополнений')
+
+    window.setTimeout(() => {
+      modrinthBrowserRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      window.setTimeout(() => {
+        modrinthSearchInputRef.current?.focus()
+      }, 220)
+    }, 40)
+  }
+
+  function renderModpackCenterAddonList(
+    categoryKey: AddonCategoryKey | 'all',
+    addons: any[],
+    emptyTitle?: string,
+    emptyHint = 'Найдите дополнения в Modrinth и установите их в выбранную сборку.'
+  ) {
+    const categoryIcon = categoryKey === 'all' ? 'search' : getAddonCategoryIcon(categoryKey)
+
+    return (
+      <div className="modpack-center-addon-list" role="list">
+        {addons.length === 0 && (
+          <div className="modpack-center-empty-state compact">
+            <Icon name={categoryIcon} />
+            <strong>{emptyTitle || (categoryKey === 'all' ? 'Ничего не найдено в сборке.' : addonCategoryEmptyMessages[categoryKey])}</strong>
+            <span>{emptyHint}</span>
+          </div>
+        )}
+
+        {addons.map((addon) => (
+          <div key={addon.id || addon.path || addon.name} className="modpack-center-addon-row" role="listitem">
+            <div className="modpack-center-addon-icon">
+              <Icon name={getAddonCategoryIcon(addon.type)} />
+            </div>
+            <div className="modpack-center-addon-main">
+              <strong>{addon.name}</strong>
+              <span>
+                <span>{formatAddonType(addon.type)}</span>
+                <span aria-hidden="true"> • </span>
+                <span className={addon.enabled ? 'modpack-center-addon-state enabled' : 'modpack-center-addon-state disabled'}>
+                  {addon.enabled ? 'Включено' : 'Отключено'}
+                </span>
+              </span>
+            </div>
+            <div className="modpack-center-addon-actions">
+              <button className="outline-button" onClick={() => toggleAddon(addon)} disabled={isBusy}>
+                {addon.enabled ? 'Отключить' : 'Включить'}
+              </button>
+              <button className="outline-button delete-button" onClick={() => deleteAddon(addon)} disabled={isBusy}>
+                Удалить
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   function renderAddonCategory(
     scopeKey: string,
-    categoryKey: 'mods' | 'resourcepacks' | 'shaderpacks',
+    categoryKey: AddonCategoryKey,
     addons: any[],
-    defaultCategory: 'mods' | 'resourcepacks' | 'shaderpacks'
+    defaultCategory: AddonCategoryKey
   ) {
     const hasStoredCategory = Object.prototype.hasOwnProperty.call(openAddonCategories, scopeKey)
     const openCategory = hasStoredCategory ? openAddonCategories[scopeKey] : defaultCategory
@@ -2617,37 +3016,25 @@ function App() {
   }, [activeTab, versionFilter, versionSearch])
 
   useEffect(() => {
-    const installProgressListener = (_event: any, data: { message: string; progress?: { current: number; total: number } }) => {
-      setStatus(data.message)
-      setIsBusy(true)
-      if (data.progress?.total) {
-        setProgressInfo({ label: data.message, current: data.progress.current, total: data.progress.total })
-      } else {
-        setProgressInfo({ label: data.message })
-      }
-    }
+    const installProgressListener = (_event: any, data: LauncherProgress) => reportProgress(data)
     window.launcher.onInstallProgress(installProgressListener)
     return () => window.launcher.removeInstallProgress(installProgressListener)
-  }, [])
+  }, [reportProgress])
 
   useEffect(() => {
-    const launchProgressListener = (_event: any, data: { message: string; progress?: { current: number; total: number }; gameExited?: boolean }) => {
-      setStatus(data.message)
-      setIsBusy(true)
-
-      if (data.gameExited) {
+    const launchProgressListener = (_event: any, data: LauncherProgress) => {
+      reportProgress(data)
+      if (data.gameExited || data.phase === 'error' || data.tone === 'error') {
+        launchLifecycleRef.current = 'exited'
         setGameRunning(false)
-        setIsBusy(false)
-        setProgressInfo(null)
-      } else if (data.progress?.total) {
-        setProgressInfo({ label: data.message, current: data.progress.current, total: data.progress.total })
-      } else {
-        setProgressInfo({ label: data.message })
+      } else if (data.gameStarted) {
+        launchLifecycleRef.current = 'running'
+        setGameRunning(true)
       }
     }
     window.launcher.onLaunchProgress(launchProgressListener)
     return () => window.launcher.removeLaunchProgress(launchProgressListener)
-  }, [])
+  }, [reportProgress])
 
   async function installVersion(versionId: string) {
     setInstallingVersion(versionId)
@@ -2719,19 +3106,25 @@ function App() {
   }
 
   async function launchProfile(profile: Profile) {
+    launchLifecycleRef.current = 'preparing'
     setIsBusy(true)
     setProgressInfo({ label: `Запуск ${profile.name}...` })
     setStatus(`Запуск ${profile.name}...`)
 
     try {
       await window.launcher.launchProfile(profile.id, launcherProfileName)
-      setGameRunning(true)
-      setStatus(`Игра запущена: ${profile.name}`)
-      setProgressInfo(null)
+      if (!hasLaunchExited()) {
+        setGameRunning(true)
+        setStatus(`Игра запущена: ${profile.name}`)
+        setProgressInfo(null)
+      }
     } catch (error: any) {
       console.error('Launch error', error)
+      launchLifecycleRef.current = 'exited'
+      setGameRunning(false)
       setStatus(`Ошибка запуска: ${error?.message || 'проверьте Java и установку версии'}`)
       setProgressInfo(null)
+    } finally {
       setIsBusy(false)
     }
   }
@@ -2838,15 +3231,34 @@ function App() {
   const accentColor = normalizeAccent(settings.accent)
   
   useEffect(() => {
+    let transitionTimer = 0
+
     try {
-      document.body.classList.remove('theme-light', 'theme-dark')
-      document.body.classList.add(themeClass)
-      document.body.setAttribute('data-accent', accentColor)
-      document.body.setAttribute('data-font', launcherFontStyle)
+      const { body } = document
+      const shouldAnimateTheme = themeReadyRef.current
+
+      if (shouldAnimateTheme) {
+        body.classList.add('theme-soft-switch')
+      }
+
+      body.classList.remove('theme-light', 'theme-dark')
+      body.classList.add(themeClass)
+      body.setAttribute('data-accent', accentColor)
+      body.setAttribute('data-font', launcherFontStyle)
       document.documentElement.lang = launcherLanguage
+      themeReadyRef.current = true
+
+      if (shouldAnimateTheme) {
+        transitionTimer = window.setTimeout(() => {
+          body.classList.remove('theme-soft-switch')
+        }, 1040)
+      }
     } catch (e) {}
+
     return () => {
+      if (transitionTimer) window.clearTimeout(transitionTimer)
       try {
+        document.body.classList.remove('theme-soft-switch')
         document.body.classList.remove(themeClass)
         document.body.removeAttribute('data-font')
       } catch (e) {}
@@ -3011,7 +3423,9 @@ function App() {
           </div>
           <div className="boost-toggle">
             <span>{kuroBoostEnabled ? 'Вкл' : 'Выкл'}</span>
-            <span className={`toggle-pill ${kuroBoostEnabled ? 'active' : ''}`}><span /></span>
+            <span className={`toggle-pill ${kuroBoostEnabled ? 'active' : ''}`}>
+              <span className="toggle-thumb" />
+            </span>
           </div>
         </button>
       </aside>
@@ -3019,9 +3433,9 @@ function App() {
       <div className="workspace-shell">
         <div className="header glass-panel">
           <div className="header-left">
-            <div className={`header-status ${isBusy ? 'loading' : ''}`}>
+            <div className={`header-status tone-${statusTone} ${isBusy ? 'loading' : ''}`} title={status} role="status">
               <span className="status-dot"></span>
-              {status}
+              <span className="header-status-text">{status}</span>
             </div>
           </div>
           <label className="top-search">
@@ -3038,15 +3452,15 @@ function App() {
           </label>
         </div>
 
-      {isBusy && progressInfo && (
-        <div className="progress-panel">
+      {progressInfo && (isBusy || statusTone === 'error') && (
+        <div className={`progress-panel tone-${statusTone}`} role={statusTone === 'error' ? 'alert' : 'status'}>
           <div className="progress-label">{progressInfo!.label}</div>
-          <div className="progress-bar">
+          {isBusy && <div className="progress-bar">
             <div
               className="progress-bar-fill"
               style={{ width: progressInfo!.total ? `${Math.min(100, Math.round((progressInfo!.current ?? 0) / progressInfo!.total * 100))}%` : '100%' }}
             />
-          </div>
+          </div>}
         </div>
       )}
 
@@ -3208,38 +3622,25 @@ function App() {
                 >
                   <Icon name="chevron" />
                 </button>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={activeHeroSlide.id}
-                    className="hero-copy"
-                    initial={{ opacity: 0, x: 24, filter: 'blur(8px)' }}
-                    animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, x: -18, filter: 'blur(8px)' }}
-                    transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    <span className="hero-kicker">{activeHeroSlide.kicker}</span>
-                    <h1>{activeHeroSlide.title}</h1>
-                    <p>{activeHeroSlide.body}</p>
-                    <div className="hero-meta-row">
-                      {activeHeroSlide.meta.map((item) => (
-                        <span key={item}>{item}</span>
-                      ))}
-                    </div>
-                    <div className="hero-actions">
-                      {activeHeroSlide.actions.map((action) => (
-                        <button
-                          key={action.id}
-                          className={`btn btn-${action.variant}`}
-                          disabled={action.disabled}
-                          onClick={action.onClick}
-                        >
-                          <Icon name={action.icon} />
-                          {action.label}
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
+                <div className="hero-content-stack">
+                  <div className="hero-height-reference" aria-hidden="true">
+                    {heroSlides.map((slide) => (
+                      <div key={slide.id} className="hero-copy">{renderHeroContent(slide, true)}</div>
+                    ))}
+                  </div>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={activeHeroSlide.id}
+                      className="hero-copy"
+                      initial={{ opacity: 0, x: 24, filter: 'blur(8px)' }}
+                      animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, x: -18, filter: 'blur(8px)' }}
+                      transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      {renderHeroContent(activeHeroSlide)}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
                 <div key={`${activeHeroSlide.id}-${heroAutoplayResetKey}`} className="hero-progress" aria-hidden="true">
                   <span />
                 </div>
@@ -3289,7 +3690,7 @@ function App() {
                     <div className="news-content">
                       <h3>{item.title}</h3>
                       <p>{item.body}</p>
-                      <span>{item.date}</span>
+                      <span>{formatModrinthDate(item.date, launcherLanguage, 'long')}</span>
                     </div>
                   </motion.article>
                 ))}
@@ -3394,7 +3795,7 @@ function App() {
                   </div>
                   <div className="stat-card">
                     <div className="stat-header">
-                      <span className="stat-label">RAM выделено</span>
+                      <span className="stat-label">RAM системы</span>
                       <span className="stat-value">{ramLabel}</span>
                     </div>
                     <div className="stat-bar">
@@ -3656,30 +4057,187 @@ function App() {
               {modrinthBrowserView === 'search' && (
                 <>
                   <div className="panel-title">Модпаки</div>
-                  <div className="modpack-workbench">
-                    <div className="modpack-workbench-panel">
-                      <div className="workbench-title">Цель установки</div>
-                      <CustomSelect
-                        options={modpackTargetOptions}
-                        value={selectedModpackTarget}
-                        onChange={(val: string) => setSelectedModpackTarget(val)}
-                        placeholder="Выберите модпак"
-                      />
-                      {selectedModpackProfile ? (
-                        <div className="target-summary">
-                          <div className="target-name">{selectedModpackProfile.name}</div>
-                          <div className="target-chip-row">
-                            <span className="target-chip">{selectedModpackProfile.versionId}</span>
-                            <span className="target-chip">{formatLoaderName(selectedModpackProfile.loader, selectedModpackProfile.loaderVersion)}</span>
-                            <span className="target-chip">{formatProfileRam(selectedModpackProfile, settings)}</span>
-                          </div>
+                  <div className="modpack-center">
+                    <div className="modpack-center-main">
+                      <div className="modpack-center-header">
+                        <div>
+                          <div className="modpack-center-kicker">Центр модпака</div>
+                          <h2>Управление сборкой</h2>
+                          <p>Профиль, запуск и файлы выбранного модпака в одном месте.</p>
                         </div>
+                        <span className="modpack-center-badge">
+                          <span>{selectedModpackStats.total}</span>
+                          <span>файлов</span>
+                        </span>
+                      </div>
+
+                      <div className="modpack-center-selector">
+                        <span>Выберите сборку</span>
+                        <CustomSelect
+                          options={modpackTargetOptions}
+                          value={selectedModpackTarget}
+                          onChange={(val: string) => {
+                            setSelectedModpackTarget(val)
+                            setModpackCenterCategory('overview')
+                            setModpackCenterSearch('')
+                          }}
+                          placeholder="Выберите модпак"
+                        />
+                      </div>
+
+                      {selectedModpackProfile && selectedModpackCenter ? (
+                        <>
+                          <div className="modpack-center-hero">
+                            <div className="modpack-center-avatar" aria-hidden="true">
+                              {selectedModpackProfile.name.slice(0, 1).toUpperCase() || 'K'}
+                            </div>
+                            <div className="modpack-center-info">
+                              <div className="modpack-center-title">{selectedModpackProfile.name}</div>
+                              <div className="modpack-center-meta">
+                                <span>{selectedModpackProfile.versionId}</span>
+                                <span>{formatLoaderName(selectedModpackProfile.loader, selectedModpackProfile.loaderVersion)}</span>
+                                <span>{formatProfileRam(selectedModpackProfile, settings)}</span>
+                                <span>{formatProfileFullscreen(selectedModpackProfile.fullscreenMode)}</span>
+                              </div>
+                              <div className="modpack-center-path">{selectedModpackProfile.modpackPath || 'Путь не указан'}</div>
+                            </div>
+                          </div>
+
+                          <div className="modpack-center-stats">
+                            <div>
+                              <span>Всего</span>
+                              <strong>{selectedModpackStats.total}</strong>
+                            </div>
+                            <div>
+                              <span>Включено</span>
+                              <strong>{selectedModpackStats.enabled}</strong>
+                            </div>
+                            <div>
+                              <span>Отключено</span>
+                              <strong>{selectedModpackStats.disabled}</strong>
+                            </div>
+                            <div>
+                              <span>Профиль</span>
+                              <strong>{selectedModpackCenter.profile ? 'Активен' : 'Только файлы'}</strong>
+                            </div>
+                          </div>
+
+                          <div className="modpack-center-actions">
+                            <button className="button" onClick={() => launchProfile(selectedModpackProfile)} disabled={gameRunning || isBusy}>
+                              <Icon name="play" />
+                              <span>Запустить сборку</span>
+                            </button>
+                            <button className="outline-button" onClick={openSelectedModpackProfile}>
+                              <Icon name="settings" />
+                              <span>Открыть профиль</span>
+                            </button>
+                            <button className="outline-button" onClick={focusModpackAddonSearch}>
+                              <Icon name="search" />
+                              <span>Найти дополнения</span>
+                            </button>
+                            <button
+                              className="outline-button delete-button"
+                              onClick={() => deleteModpack(selectedModpackCenter.key, selectedModpackCenter.title)}
+                              disabled={isBusy}
+                            >
+                              <span>Удалить сборку</span>
+                            </button>
+                          </div>
+
+                          <div className="modpack-center-tools">
+                            <label className="modpack-center-installed-search">
+                              <Icon name="search" />
+                              <input
+                                value={modpackCenterSearch}
+                                onChange={(event) => setModpackCenterSearch(event.target.value)}
+                                placeholder="Найти скачанное дополнение"
+                                aria-label="Поиск внутри сборки"
+                              />
+                              {modpackCenterSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setModpackCenterSearch('')}
+                                  aria-label="Очистить поиск"
+                                  title="Очистить поиск"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </label>
+                            {modpackCenterSearch.trim() && (
+                              <span className="modpack-center-search-count">
+                                <span>Найдено в сборке</span>
+                                <strong>{selectedModpackSearchResults.length}</strong>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="modpack-center-tabs" role="tablist" aria-label="Разделы центра модпака">
+                            {[
+                              { id: 'overview' as ModpackCenterCategory, label: 'Сводка', count: selectedModpackStats.total },
+                              { id: 'mods' as ModpackCenterCategory, label: 'Моды', count: selectedModpackStats.mods },
+                              { id: 'resourcepacks' as ModpackCenterCategory, label: 'Ресурспаки', count: selectedModpackStats.resourcepacks },
+                              { id: 'shaderpacks' as ModpackCenterCategory, label: 'Шейдеры', count: selectedModpackStats.shaderpacks }
+                            ].map((tab) => (
+                              <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={modpackCenterCategory === tab.id}
+                                className={modpackCenterCategory === tab.id ? 'active' : ''}
+                                onClick={() => setModpackCenterCategory(tab.id)}
+                              >
+                                <span>{tab.label}</span>
+                                <strong>{tab.count}</strong>
+                              </button>
+                            ))}
+                          </div>
+
+                          {modpackCenterSearch.trim() ? (
+                            renderModpackCenterAddonList(
+                              'all',
+                              selectedModpackSearchResults,
+                              'Ничего не найдено в сборке.',
+                              'Попробуйте изменить запрос или выбрать другую категорию.'
+                            )
+                          ) : modpackCenterCategory === 'overview' ? (
+                            <div className="modpack-center-overview">
+                              <button className="modpack-center-category-card" type="button" onClick={() => setModpackCenterCategory('mods')}>
+                                <Icon name="mods" />
+                                <span>
+                                  <strong>Моды</strong>
+                                  <small><span>{selectedModpackStats.mods}</span> <span>файлов</span></small>
+                                </span>
+                              </button>
+                              <button className="modpack-center-category-card" type="button" onClick={() => setModpackCenterCategory('resourcepacks')}>
+                                <Icon name="folder" />
+                                <span>
+                                  <strong>Ресурспаки</strong>
+                                  <small><span>{selectedModpackStats.resourcepacks}</span> <span>файлов</span></small>
+                                </span>
+                              </button>
+                              <button className="modpack-center-category-card" type="button" onClick={() => setModpackCenterCategory('shaderpacks')}>
+                                <Icon name="spark" />
+                                <span>
+                                  <strong>Шейдеры</strong>
+                                  <small><span>{selectedModpackStats.shaderpacks}</span> <span>файлов</span></small>
+                                </span>
+                              </button>
+                            </div>
+                          ) : (
+                            renderModpackCenterAddonList(modpackCenterCategory, selectedModpackCenter.categories[modpackCenterCategory])
+                          )}
+                        </>
                       ) : (
-                        <div className="target-warning">Перед установкой модов, ресурспаков или шейдеров выберите модпак.</div>
+                        <div className="modpack-center-empty-state">
+                          <Icon name="mods" />
+                          <strong>Нет выбранного модпака</strong>
+                          <span>Выберите модпак выше или создайте новый, чтобы управлять файлами сборки.</span>
+                        </div>
                       )}
                     </div>
 
-                    <div className="modpack-workbench-panel">
+                    <div className="modpack-center-create">
                       <div className="workbench-title">Создать свой модпак</div>
                       <div className="modpack-create-grid">
                         <label>
@@ -3736,7 +4294,7 @@ function App() {
                 </>
               )}
 
-              {modrinthBrowserView === 'search' && <div className="panel-title" style={{ marginTop: 18 }}>Браузер Modrinth</div>}
+              {modrinthBrowserView === 'search' && <div ref={modrinthBrowserRef} className="panel-title" style={{ marginTop: 18 }}>Браузер Modrinth</div>}
               {modrinthBrowserView === 'search' ? (
                 <>
                   {selectedModpackProfile && isTargetedModrinthType && (
@@ -3747,7 +4305,7 @@ function App() {
                   <div className="form-grid">
                     <label>
                       Поиск
-                      <input value={modrinthQuery} onChange={(e) => setModrinthQuery(e.target.value)} placeholder="Имя мода, текст или ID" />
+                      <input ref={modrinthSearchInputRef} value={modrinthQuery} onChange={(e) => setModrinthQuery(e.target.value)} placeholder="Имя мода, текст или ID" />
                     </label>
                     <label>
                       Версия Minecraft
@@ -3815,14 +4373,14 @@ function App() {
                           <img src={item.icon_url || ''} alt={item.title || item.name} className="search-card-icon" />
                           <div>
                             <div className="search-title">{item.title || item.name}</div>
-                            <div className="search-meta">{formatModrinthProjectType(item.project_type)} • {item.primary_category || item.loader_type || 'Без категории'}</div>
+                            <div className="search-meta">{formatModrinthProjectType(item.project_type, launcherLanguage)} • {formatModrinthProjectCategory(item, launcherLanguage)}</div>
                           </div>
                         </div>
                         <div className="search-body">
                           <p>{item.description ? item.description.slice(0, 160) : 'Описание отсутствует.'}</p>
                           <div className="search-tags">
-                            {Array.isArray(item.categories) && item.categories.slice(0, 4).map((category: any) => (
-                              <span key={category} className="tag">{category}</span>
+                            {getModrinthCategoryList(item).slice(0, 4).map((category: string) => (
+                              <span key={category} className="tag">{formatModrinthCategory(category, launcherLanguage)}</span>
                             ))}
                           </div>
                         </div>
@@ -3888,13 +4446,13 @@ function App() {
                         <img src={selectedModrinthProject.icon_url || ''} alt={selectedModrinthProject.title || selectedModrinthProject.name} className="modrinth-project-icon" />
                         <div className="modrinth-project-copy">
                           <div className="modrinth-project-kicker">
-                            {formatModrinthProjectType(selectedModrinthProject.project_type)} • {selectedModrinthProject.slug || selectedModrinthProject.id}
+                            {formatModrinthProjectType(selectedModrinthProject.project_type, launcherLanguage)} • {formatModrinthProjectCategory(selectedModrinthProject, launcherLanguage)}
                           </div>
                           <h2>{selectedModrinthProject.title || selectedModrinthProject.name}</h2>
                           <p>{selectedModrinthProject.description || 'Описание отсутствует.'}</p>
                           <div className="search-tags">
-                            {Array.isArray(selectedModrinthProject.categories) && selectedModrinthProject.categories.slice(0, 8).map((category: string) => (
-                              <span key={category} className="tag">{category}</span>
+                            {getModrinthCategoryList(selectedModrinthProject).slice(0, 8).map((category: string) => (
+                              <span key={category} className="tag">{formatModrinthCategory(category, launcherLanguage)}</span>
                             ))}
                           </div>
                         </div>
@@ -4417,11 +4975,12 @@ function App() {
                     <CustomSelect
                       options={[
                         { value: 'red', label: 'Красный' },
+                        { value: 'pink', label: 'Розовый' },
                         { value: 'violet', label: 'Фиолетовый' },
                         { value: 'white', label: 'Белый' }
                       ]}
                       value={settings.accent || 'red'}
-                      onChange={(val: string) => setSettings({ ...settings, accent: val as 'red' | 'violet' | 'white' })}
+                      onChange={(val: string) => setSettings({ ...settings, accent: val as NonNullable<Settings['accent']> })}
                       placeholder="Выберите акцент"
                     />
                   </div>

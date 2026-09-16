@@ -6,13 +6,31 @@ const os = require('os')
 const crypto = require('crypto')
 const { execFile } = require('child_process')
 const { promisify } = require('util')
-const { finished } = require('stream/promises')
+const { pipeline } = require('stream/promises')
 const axios = require('axios')
 const { Client, Authenticator } = require('minecraft-launcher-core')
-const { installFabric, getLoaderArtifactListFor, getForgeVersionList, installForge, getQuiltLoaderVersionsByMinecraft, installQuiltVersion, installNeoForged } = require('@xmcl/installer')
+const { installFabric, getLoaderArtifactListFor, installForge, getQuiltLoaderVersionsByMinecraft, installQuiltVersion, installNeoForged } = require('@xmcl/installer')
+const { parse: parseForgeVersionList } = require('@xmcl/forge-site-parser')
 const AdmZip = require('adm-zip')
 const http = require('http')
 const url = require('url')
+const {
+  normalizeInstalledMemoryGB,
+  normalizeAvailableMemoryGB,
+  parseMemoryGB,
+  calculateMemoryAllocation,
+  inferRequiredJavaMajorFromVersionData,
+  inferJavaCompatibilityRangeFromVersionId,
+  getJavaCompatibilityRangeForRequiredMajor,
+  mergeJavaCompatibilityRanges
+} = require('./runtime-utils')
+const {
+  buildForgeVersionsFromMaven,
+  normalizeForgeSiteVersions,
+  resolveNeoForgeMavenTarget,
+  buildNeoForgeVersionsFromMaven,
+  isLegacyForgeClientVersion
+} = require('./loader-utils')
 const execFileAsync = promisify(execFile)
 
 // Paths will be initialized when app is ready
@@ -400,23 +418,62 @@ async function summarizeLatestKuroLaunchLog(gameDirectory) {
 }
 
 async function downloadFile(url, destination, options = {}) {
-  const response = await axios.get(url, {
-    responseType: 'stream',
-    timeout: 120000,
-    headers: options.headers || undefined
-  })
-  if (response.status !== 200) {
-    throw new Error(`Не удалось скачать ${url}: HTTP ${response.status}`)
-  }
   await fs.mkdir(path.dirname(destination), { recursive: true })
-  const writer = fsSync.createWriteStream(destination)
-  response.data.pipe(writer)
+  const partialPath = `${destination}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.part`
+
   try {
-    await finished(writer)
+    const response = await axios.get(url, {
+      responseType: 'stream',
+      timeout: 120000,
+      headers: options.headers || undefined,
+      maxRedirects: 10
+    })
+    if (response.status !== 200) {
+      throw new Error(`Не удалось скачать ${url}: HTTP ${response.status}`)
+    }
+
+    await pipeline(response.data, fsSync.createWriteStream(partialPath, { flags: 'wx' }))
+    await fs.rm(destination, { force: true })
+    await fs.rename(partialPath, destination)
   } catch (error) {
-    writer.destroy()
+    await fs.rm(partialPath, { force: true }).catch(() => {})
     throw error
   }
+}
+
+function extractZipSafely(zip, targetDirectory, limits = {}) {
+  const maxEntryBytes = Number(limits.maxEntryBytes) || 2 * 1024 * 1024 * 1024
+  const maxTotalBytes = Number(limits.maxTotalBytes) || 8 * 1024 * 1024 * 1024
+  const resolvedRoot = path.resolve(targetDirectory)
+  const rootPrefix = `${resolvedRoot}${path.sep}`
+  let totalBytes = 0
+
+  for (const entry of zip.getEntries()) {
+    const entryName = String(entry.entryName || '').replace(/\\/g, '/')
+    const pathParts = entryName.split('/')
+    const resolvedTarget = path.resolve(resolvedRoot, ...pathParts)
+    if (!entryName || entryName.includes('\0') || entryName.startsWith('/') || /^[a-z]:/i.test(entryName) || pathParts.includes('..') ||
+        (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(rootPrefix))) {
+      throw new Error(`Небезопасный путь в ZIP-архиве: ${entryName || '<пустой>'}`)
+    }
+
+    const unixMode = (Number(entry.attr) >>> 16) & 0xffff
+    if ((unixMode & 0xf000) === 0xa000) {
+      throw new Error(`Символические ссылки в ZIP-архиве не разрешены: ${entryName}`)
+    }
+
+    const entryBytes = Number(entry.header?.size || 0)
+    if (!Number.isFinite(entryBytes) || entryBytes < 0 || entryBytes > maxEntryBytes) {
+      throw new Error(`Слишком большой файл в ZIP-архиве: ${entryName}`)
+    }
+    totalBytes += entryBytes
+    if (!Number.isSafeInteger(totalBytes) || totalBytes > maxTotalBytes) {
+      throw new Error('Распакованный ZIP-архив превышает безопасный размер')
+    }
+  }
+
+  fsSync.mkdirSync(resolvedRoot, { recursive: true })
+  zip.extractAllTo(resolvedRoot, true)
 }
 
 function sendInstallProgress(event, message, progress = null) {
@@ -692,14 +749,70 @@ async function prepareCustomSkinLoaderForProfile(profile, options = {}) {
   }
 }
 
+function getAdoptiumArchitecture() {
+  if (process.arch === 'x64') return 'x64'
+  if (process.arch === 'arm64') return 'aarch64'
+  throw new Error(`Архитектура ${process.arch} пока не поддерживается автоматической установкой Java`)
+}
+
+async function getAdoptiumJavaPackage(majorVersion) {
+  if (process.platform !== 'win32') {
+    throw new Error(`Автоматическая установка Java пока поддерживается только в Windows (${process.platform})`)
+  }
+
+  const architecture = getAdoptiumArchitecture()
+  for (const imageType of ['jre', 'jdk']) {
+    let response
+    try {
+      response = await axios.get(`https://api.adoptium.net/v3/assets/latest/${majorVersion}/hotspot`, {
+        timeout: 30000,
+        params: {
+          architecture,
+          heap_size: 'normal',
+          image_type: imageType,
+          jvm_impl: 'hotspot',
+          os: 'windows',
+          project: 'jdk',
+          vendor: 'eclipse'
+        }
+      })
+    } catch (error) {
+      if (error?.response?.status === 404) continue
+      throw error
+    }
+    const selectedPackage = Array.isArray(response.data) ? response.data[0]?.binary?.package : null
+    if (selectedPackage?.link && selectedPackage?.checksum) {
+      return {
+        url: selectedPackage.link,
+        checksum: String(selectedPackage.checksum).toLowerCase(),
+        name: selectedPackage.name || `temurin-${imageType}-${majorVersion}.zip`
+      }
+    }
+  }
+
+  throw new Error(`Adoptium не вернул JRE или JDK Java ${majorVersion} для Windows/${architecture}`)
+}
+
+async function getFileSha256(filePath) {
+  const hash = crypto.createHash('sha256')
+  const stream = fsSync.createReadStream(filePath)
+  for await (const chunk of stream) hash.update(chunk)
+  return hash.digest('hex')
+}
+
 async function downloadAndInstallJava(majorVersion, event = null, maxRetries = 3) {
   const javaDir = path.join(userData, 'java')
   const jdkDir = path.join(javaDir, `jdk-${majorVersion}`)
   const javaExe = path.join(jdkDir, 'bin', 'java.exe')
+  await fs.mkdir(javaDir, { recursive: true })
 
   if (fsSync.existsSync(javaExe)) {
-    console.log(`Java ${majorVersion} already installed at ${jdkDir}`)
-    return javaExe
+    const installedMajor = getJavaVersionMajor(javaExe)
+    if (installedMajor === majorVersion) {
+      console.log(`Java ${majorVersion} already installed and verified at ${jdkDir}`)
+      return javaExe
+    }
+    console.warn(`Managed Java directory ${jdkDir} contains version ${installedMajor}; reinstalling Java ${majorVersion}`)
   }
 
   console.log(`Downloading Java ${majorVersion}...`)
@@ -725,40 +838,49 @@ async function downloadAndInstallJava(majorVersion, event = null, maxRetries = 3
   }
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
-    const versionToTry = majorVersion
-    console.log(`Trying Java ${versionToTry} (attempt ${attempt + 1}/${maxRetries})...`)
-
-    let downloadUrl = `https://api.adoptium.net/v3/binary/latest/${versionToTry}/ga/windows/x64/jdk/hotspot/normal/eclipse`
-    const filename = `jdk-${versionToTry}.zip`
-    const tempZip = path.join(javaDir, filename)
+    const attemptId = `${process.pid}-${Date.now()}-${attempt}`
+    const tempZip = path.join(javaDir, `java-${majorVersion}-${attemptId}.zip`)
+    const stagingDir = path.join(javaDir, `.jdk-${majorVersion}-${attemptId}`)
+    console.log(`Trying Java ${majorVersion} (attempt ${attempt + 1}/${maxRetries})...`)
 
     try {
-      await downloadFile(downloadUrl, tempZip)
+      const javaPackage = await getAdoptiumJavaPackage(majorVersion)
+      await downloadFile(javaPackage.url, tempZip)
 
-      await fs.mkdir(jdkDir, { recursive: true })
+      broadcastLaunchProgress({ message: `Проверка Java ${majorVersion}...`, phase: 'preparing' })
+      const actualChecksum = await getFileSha256(tempZip)
+      if (actualChecksum !== javaPackage.checksum) {
+        throw new Error(`Контрольная сумма ${javaPackage.name} не совпала`)
+      }
+
+      await fs.rm(stagingDir, { recursive: true, force: true })
+      await fs.mkdir(stagingDir, { recursive: true })
       const zip = new AdmZip(tempZip)
-      zip.extractAllTo(jdkDir, true)
+      extractZipSafely(zip, stagingDir)
 
-      await fs.unlink(tempZip)
-
-      if (!fsSync.existsSync(javaExe)) {
-        await flattenExtractedJdkDirectory(jdkDir)
+      const stagedJavaExe = path.join(stagingDir, 'bin', 'java.exe')
+      if (!fsSync.existsSync(stagedJavaExe)) {
+        await flattenExtractedJdkDirectory(stagingDir)
+      }
+      if (!fsSync.existsSync(stagedJavaExe)) {
+        throw new Error(`После распаковки Java ${majorVersion} не найден файл bin/java.exe`)
       }
 
-      if (fsSync.existsSync(javaExe)) {
-        const installedMajor = getJavaVersionMajor(javaExe)
-        if (installedMajor !== null && installedMajor >= majorVersion) {
-          console.log(`Java ${installedMajor} installed successfully`)
-          return javaExe
-        }
-        console.warn(`Downloaded Java at ${javaExe}, but detected version ${installedMajor}; expected ${majorVersion}+`)
-        lastError = new Error(`Скачанная Java имеет версию ${installedMajor}, ожидалась ${majorVersion}+`)
-      } else {
-        lastError = new Error(`После распаковки Java ${versionToTry} не найден файл ${javaExe}`)
+      const installedMajor = getJavaVersionMajor(stagedJavaExe)
+      if (installedMajor !== majorVersion) {
+        throw new Error(`Скачанная Java имеет версию ${installedMajor}, ожидалась ${majorVersion}`)
       }
+
+      await fs.rm(jdkDir, { recursive: true, force: true })
+      await fs.rename(stagingDir, jdkDir)
+      console.log(`Java ${installedMajor} installed and verified successfully`)
+      return javaExe
     } catch (error) {
-      console.warn(`Failed to download Java ${versionToTry}:`, error.message)
+      console.warn(`Failed to download Java ${majorVersion}:`, error.message)
       lastError = error
+    } finally {
+      await fs.rm(tempZip, { force: true }).catch(() => {})
+      await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {})
     }
   }
 
@@ -769,67 +891,43 @@ async function downloadAndInstallJava(majorVersion, event = null, maxRetries = 3
   throw new Error(`Не удалось скачать Java ${majorVersion}: ${details}`)
 }
 
-async function getNeoForgedVersionsFromMaven(minecraftVersion) {
+async function getForgeVersionsForMinecraft(minecraftVersion) {
+  const encodedVersion = encodeURIComponent(minecraftVersion)
+  const siteUrl = `https://files.minecraftforge.net/maven/net/minecraftforge/forge/index_${encodedVersion}.html`
+
   try {
-    const response = await axios.get('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml', { timeout: 15000 })
-    const xml = response.data
-    
-    const versionMatches = xml.match(/<version>([^<]+)<\/version>/g)
-    if (!versionMatches) {
-      console.log('No version tags found in XML')
-      return []
-    }
-    
-    let versions = versionMatches.map(m => m.replace(/<\/?version>/g, ''))
-    
-    console.log('Total NeoForge versions in Maven:', versions.length)
-    
-    // NeoForge version format: <nfMajor>.<nfMinor>.<patch>
-    // NeoForge only exists for MC 1.20.1+.
-    // The mapping from MC version to NeoForge major.minor is NOT always 1:1:
-    //   MC 1.20.1 -> NeoForge 20.4.x  (NF started with minor=4 for historical reasons)
-    //   MC 1.20.2 -> NeoForge 20.2.x
-    //   MC 1.20.4 -> NeoForge 20.4.x  (same branch as 1.20.1)
-    //   MC 1.20.6 -> NeoForge 20.6.x
-    //   MC 1.21   -> NeoForge 21.0.x
-    //   MC 1.21.1 -> NeoForge 21.1.x
-    const MC_TO_NF_MINOR = { '1.20.1': 4, '1.20.4': 4 }
-    const mcParts = minecraftVersion.split('.')
-    const mcMajor = parseInt(mcParts[1] || '0', 10)
-    const mcMinor = parseInt(mcParts[2] || '0', 10)
+    const response = await axios.get(siteUrl, { timeout: 20000, responseType: 'text' })
+    const parsed = parseForgeVersionList(response.data)
+    const versions = normalizeForgeSiteVersions(parsed, minecraftVersion)
+    if (versions.length > 0) return versions
+  } catch (error) {
+    console.warn(`Forge version page unavailable for ${minecraftVersion}; trying Maven metadata:`, error.message)
+  }
 
-    // NeoForge only supports 1.20.1+
-    if (mcMajor < 20 || (mcMajor === 20 && mcMinor < 1)) {
-      console.log('NeoForge not available for MC', minecraftVersion, '(requires 1.20.1+)')
-      return []
-    }
-
-    const nfMinor = MC_TO_NF_MINOR[minecraftVersion] !== undefined
-      ? MC_TO_NF_MINOR[minecraftVersion]
-      : mcMinor
-
-    console.log('Looking for MC version:', minecraftVersion, '-> NF major.minor:', mcMajor + '.' + nfMinor)
-
-    versions = versions.filter(v => {
-      const parts = v.split('.')
-      return parseInt(parts[0], 10) === mcMajor && parseInt(parts[1], 10) === nfMinor
+  try {
+    const response = await axios.get('https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml', {
+      timeout: 20000,
+      responseType: 'text'
     })
-    
+    return buildForgeVersionsFromMaven(response.data, minecraftVersion)
+  } catch (error) {
+    console.error('Failed to fetch Forge versions:', error.message)
+    return []
+  }
+}
+
+async function getNeoForgedVersionsFromMaven(minecraftVersion) {
+  const target = resolveNeoForgeMavenTarget(minecraftVersion)
+  if (!target) {
+    console.log('NeoForge not available for MC', minecraftVersion)
+    return []
+  }
+
+  try {
+    const response = await axios.get(target.metadataUrl, { timeout: 20000, responseType: 'text' })
+    const versions = buildNeoForgeVersionsFromMaven(response.data, minecraftVersion)
     console.log('NeoForge versions for', minecraftVersion, ': found', versions.length)
-    
-    const result = versions.map(v => ({
-      version: v,
-      mcversion: minecraftVersion,
-      stable: !v.includes('beta') && !v.includes('alpha')
-    }))
-    
-    result.sort((a, b) => {
-      if (a.stable && !b.stable) return -1
-      if (!a.stable && b.stable) return 1
-      return b.version.localeCompare(a.version, undefined, { numeric: true })
-    })
-    
-    return result
+    return versions
   } catch (error) {
     console.error('Failed to fetch NeoForge versions:', error.message)
     return []
@@ -1672,7 +1770,7 @@ async function installCurseForgeModpack(projectId, options = {}, event = null) {
 
     sendInstallProgress(event, 'Распаковка CurseForge-модпака...')
     const zip = new AdmZip(archivePath)
-    zip.extractAllTo(stagingDir, true)
+    extractZipSafely(zip, stagingDir)
     try { await fs.unlink(archivePath) } catch {}
 
     const root = await findModpackArchiveRoot(stagingDir)
@@ -1880,7 +1978,7 @@ async function installModrinthModpackArchive(filePath, version, project = null) 
     await fs.rm(extractDir, { recursive: true, force: true })
   }
   const zip = new AdmZip(filePath)
-  zip.extractAllTo(extractDir, true)
+  extractZipSafely(zip, extractDir)
 
   // Determine likely root (some archives contain a single top-level folder)
   let root = extractDir
@@ -2359,7 +2457,7 @@ async function installModrinthProject(projectId, options = {}) {
         }
 
       } else if (modpackLoader === 'forge') {
-        const result = await getForgeVersionList({ minecraft: gameVersionModpack })
+        const result = await getForgeVersionsForMinecraft(gameVersionModpack)
         const versions = Array.isArray(result) ? result : result?.versions || Object.values(result || {})
         const forgeVersions = versions
           .map((item) => ({
@@ -2816,7 +2914,18 @@ async function fetchVersionManifest() {
 
 async function getInstalledVersions() {
   const items = await fs.readdir(versionsPath, { withFileTypes: true })
-  return items.filter((item) => item.isDirectory()).map((item) => ({ id: item.name, status: 'Установлено', path: path.join(versionsPath, item.name) }))
+  const installed = []
+  for (const item of items) {
+    if (!item.isDirectory()) continue
+    const versionDirectory = path.join(versionsPath, item.name)
+    const metadata = await readJson(path.join(versionDirectory, `${item.name}.json`), null)
+      || await readJson(path.join(versionDirectory, 'version.json'), null)
+    // Loader installers create custom version directories alongside vanilla.
+    // They inherit a Mojang version and must not be offered as a base version.
+    if (metadata?.inheritsFrom) continue
+    installed.push({ id: item.name, status: 'Установлено', path: versionDirectory })
+  }
+  return installed
 }
 
 async function deleteInstalledVersion(versionId) {
@@ -2859,7 +2968,7 @@ async function downloadVersion(versionId, event) {
     await runConcurrentTasks(libraryDownloads, async (library) => {
       if (!library.downloads?.artifact?.url) return
       const libraryPath = library.downloads.artifact.path
-      await downloadFile(library.downloads.artifact.url, path.join(versionDir, 'libraries', libraryPath))
+      await downloadFile(library.downloads.artifact.url, path.join(minecraftPath, 'libraries', libraryPath))
       libraryCount += 1
       if (libraryCount % 8 === 0 || libraryCount === libraryDownloads.length) {
         event?.sender.send('launcher:installProgress', { message: `Библиотеки: ${libraryCount}/${libraryDownloads.length}` })
@@ -2870,14 +2979,17 @@ async function downloadVersion(versionId, event) {
   const assetsIndex = versionJson.assets ? versionJson.assetIndex : null
   if (assetsIndex?.url) {
     const assetIndexResponse = await axios.get(assetsIndex.url)
-    await fs.writeFile(path.join(versionDir, 'assetIndex.json'), JSON.stringify(assetIndexResponse.data, null, 2), 'utf-8')
+    const assetIndexId = assetsIndex.id || versionJson.assets || versionId
+    const assetRoot = path.join(minecraftPath, 'assets')
+    await fs.mkdir(path.join(assetRoot, 'indexes'), { recursive: true })
+    await fs.writeFile(path.join(assetRoot, 'indexes', `${assetIndexId}.json`), JSON.stringify(assetIndexResponse.data, null, 2), 'utf-8')
     const objects = assetIndexResponse.data.objects || {}
     const hashes = Object.values(objects).map((obj) => obj.hash)
     let assetCount = 0
     await runConcurrentTasks(hashes, async (hash) => {
       const subdir = hash.slice(0, 2)
       const assetUrl = `https://resources.download.minecraft.net/${subdir}/${hash}`
-      await downloadFile(assetUrl, path.join(versionDir, 'assets', 'objects', subdir, hash))
+      await downloadFile(assetUrl, path.join(assetRoot, 'objects', subdir, hash))
       assetCount += 1
       if (assetCount % 40 === 0 || assetCount === hashes.length) {
         event?.sender.send('launcher:installProgress', { message: `Активы: ${assetCount}/${hashes.length}` })
@@ -2925,6 +3037,71 @@ async function ensureBaseVersionInstalled(versionId, event) {
   }
 
   return { versionJsonPath, versionJson }
+}
+
+async function installLegacyForgeClient(version, minecraftVersion, root) {
+  if (!version?.legacyClient?.path || !isLegacyForgeClientVersion(minecraftVersion)) {
+    throw new Error(`Legacy Forge client package is unavailable for Minecraft ${minecraftVersion}`)
+  }
+
+  const safeForgeVersion = sanitizeManagedFileName(version.version)
+  const customVersionId = sanitizeManagedFileName(`${minecraftVersion}-forge${safeForgeVersion}`)
+  const artifactVersion = sanitizeManagedFileName(version.artifactVersion || `${minecraftVersion}-${safeForgeVersion}`)
+  const cacheDirectory = path.join(root, 'libraries', 'net', 'minecraftforge', 'forge', artifactVersion)
+  const clientArchive = path.join(cacheDirectory, `forge-${artifactVersion}-client.zip`)
+  const baseDirectory = path.join(versionsPath, minecraftVersion)
+  const baseJar = path.join(baseDirectory, `${minecraftVersion}.jar`)
+  const baseJsonPath = fsSync.existsSync(path.join(baseDirectory, `${minecraftVersion}.json`))
+    ? path.join(baseDirectory, `${minecraftVersion}.json`)
+    : path.join(baseDirectory, 'version.json')
+
+  if (!fsSync.existsSync(baseJar) || !fsSync.existsSync(baseJsonPath)) {
+    throw new Error(`Базовая версия ${minecraftVersion} не установлена`)
+  }
+
+  await fs.mkdir(cacheDirectory, { recursive: true })
+  if (!fsSync.existsSync(clientArchive)) {
+    await downloadFile(version.legacyClient.path, clientArchive)
+  }
+
+  const customDirectory = path.join(versionsPath, customVersionId)
+  const customJar = path.join(customDirectory, `${customVersionId}.jar`)
+  const customJsonPath = path.join(customDirectory, `${customVersionId}.json`)
+  const stagingJar = path.join(customDirectory, `.${customVersionId}-${process.pid}-${Date.now()}.jar`)
+  await fs.mkdir(customDirectory, { recursive: true })
+
+  try {
+    const patchedJar = new AdmZip(baseJar)
+    for (const entry of patchedJar.getEntries()) {
+      if (entry.entryName.toUpperCase().startsWith('META-INF/')) {
+        patchedJar.deleteFile(entry.entryName)
+      }
+    }
+
+    const forgeArchive = new AdmZip(clientArchive)
+    for (const entry of forgeArchive.getEntries()) {
+      if (entry.isDirectory || entry.entryName.toUpperCase().startsWith('META-INF/')) continue
+      patchedJar.deleteFile(entry.entryName)
+      patchedJar.addFile(entry.entryName, entry.getData(), entry.comment || '', entry.attr)
+    }
+    patchedJar.writeZip(stagingJar)
+
+    await fs.rm(customJar, { force: true })
+    await fs.rename(stagingJar, customJar)
+
+    const baseJson = JSON.parse(await fs.readFile(baseJsonPath, 'utf-8'))
+    const customJson = {
+      ...baseJson,
+      id: customVersionId,
+      inheritsFrom: minecraftVersion,
+      time: new Date().toISOString(),
+      releaseTime: baseJson.releaseTime || new Date().toISOString()
+    }
+    await fs.writeFile(customJsonPath, JSON.stringify(customJson, null, 2), 'utf-8')
+    return { versionId: customVersionId, clientJar: customJar }
+  } finally {
+    await fs.rm(stagingJar, { force: true }).catch(() => {})
+  }
 }
 
 async function findForgeInstallerJar(root) {
@@ -3047,11 +3224,51 @@ function clampNumber(value, min, max) {
   return Math.min(max, Math.max(min, value))
 }
 
-function getSystemRamGB() {
-  const oneGB = 1024 * 1024 * 1024
+let installedMemoryBytesPromise = null
+
+async function detectWindowsInstalledMemoryBytes() {
+  if (process.platform !== 'win32') return null
+
+  const script = [
+    '$sum = (Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop | Measure-Object -Property Capacity -Sum).Sum',
+    '[pscustomobject]@{ installedBytes = [double]$sum } | ConvertTo-Json -Compress'
+  ].join('; ')
+
+  try {
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      timeout: 5000,
+      windowsHide: true,
+      maxBuffer: 64 * 1024
+    })
+    const installedBytes = Number(JSON.parse(String(stdout || '{}').trim() || '{}').installedBytes)
+    return Number.isFinite(installedBytes) && installedBytes > 0 ? installedBytes : null
+  } catch (error) {
+    if (verboseLaunchLogging) console.warn('Installed RAM probe failed:', error && error.message)
+    return null
+  }
+}
+
+async function getSystemMemoryInfo() {
+  if (!installedMemoryBytesPromise) {
+    installedMemoryBytesPromise = (async () => {
+      const osTotalBytes = os.totalmem()
+      const detectedInstalledBytes = await detectWindowsInstalledMemoryBytes()
+      return detectedInstalledBytes &&
+        detectedInstalledBytes >= osTotalBytes * 0.8 &&
+        detectedInstalledBytes <= osTotalBytes * 2
+        ? detectedInstalledBytes
+        : osTotalBytes
+    })()
+  }
+
+  const installedBytes = await installedMemoryBytesPromise
+  const availableBytes = os.freemem()
   return {
-    total: Math.max(1, Math.round(os.totalmem() / oneGB)),
-    free: Math.max(1, Math.round(os.freemem() / oneGB))
+    totalBytes: installedBytes,
+    availableBytes,
+    totalGB: normalizeInstalledMemoryGB(installedBytes),
+    availableGB: normalizeAvailableMemoryGB(availableBytes),
+    source: installedBytes === os.totalmem() ? 'operating-system' : 'physical-modules'
   }
 }
 
@@ -3085,7 +3302,11 @@ function normalizeHardwareList(value) {
 
 async function getKuroBoostHardwareProfile() {
   const cpus = os.cpus() || []
-  const ram = getSystemRamGB()
+  const memory = await getSystemMemoryInfo()
+  const ram = {
+    total: memory.totalGB,
+    free: memory.availableGB
+  }
   const windowsProbe = await detectWindowsKuroBoostHardware()
   const gpus = normalizeHardwareList(windowsProbe.gpu)
     .map((item) => ({
@@ -3378,7 +3599,7 @@ async function registerUser(email, password) {
 
 function isExecutable(pathToFile) {
   try {
-    return fsSync.existsSync(pathToFile)
+    return fsSync.statSync(pathToFile).isFile()
   } catch {
     return false
   }
@@ -3386,7 +3607,12 @@ function isExecutable(pathToFile) {
 
 function getJavaVersionMajor(candidate) {
   try {
-    const result = require('child_process').spawnSync(candidate, ['-version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const result = require('child_process').spawnSync(candidate, ['-version'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 10000,
+      windowsHide: true
+    })
     const output = `${result.stdout || ''}\n${result.stderr || ''}`
     const match = output.match(/version "(\d+)(?:\.(\d+))?/) || output.match(/openjdk version "(\d+)(?:\.(\d+))?/) || output.match(/java version "(\d+)(?:\.(\d+))?/) 
     if (!match) return null
@@ -3398,11 +3624,6 @@ function getJavaVersionMajor(candidate) {
   } catch {
     return null
   }
-}
-
-function testJava(candidate, minMajor = 17) {
-  const major = getJavaVersionMajor(candidate)
-  return major !== null && major >= minMajor
 }
 
 function getClassFileMajorVersion(buffer) {
@@ -3436,7 +3657,9 @@ function getRequiredJavaMajorFromJar(jarPath, mainClass = 'net.minecraft.client.
     }
 
     const fallbackEntries = zip.getEntries()
-      .filter((entry) => !entry.isDirectory && entry.entryName.endsWith('.class'))
+      .filter((entry) => !entry.isDirectory &&
+        entry.entryName.endsWith('.class') &&
+        !entry.entryName.startsWith('META-INF/versions/'))
       .slice(0, 200)
     let detectedJavaMajor = null
     for (const entry of fallbackEntries) {
@@ -3450,50 +3673,6 @@ function getRequiredJavaMajorFromJar(jarPath, mainClass = 'net.minecraft.client.
     console.warn(`Failed to inspect client jar for Java requirement (${jarPath}):`, error.message)
     return null
   }
-}
-
-function inferRequiredJavaMajorFromVersionData(data, versionId) {
-  let majorVersion = 17
-  if (data.javaVersion && typeof data.javaVersion.majorVersion === 'number') {
-    majorVersion = data.javaVersion.majorVersion
-  } else if (data.javaVersion && typeof data.javaVersion.component === 'string') {
-    const match = data.javaVersion.component.match(/(\d+)/)
-    if (match) majorVersion = parseInt(match[1], 10)
-  } else {
-    const parts = String(versionId || '').split('.').map((part) => parseInt(part, 10) || 0)
-    if ((parts[0] === 1 && parts[1] >= 21) || parts[0] > 1) {
-      majorVersion = 21
-    }
-  }
-  return majorVersion
-}
-
-function inferJavaCompatibilityRangeFromVersionId(versionId) {
-  const match = String(versionId || '').match(/^(\d+)\.(\d+)(?:\.(\d+))?/)
-  if (!match) {
-    return { minMajor: 17, maxMajor: null }
-  }
-
-  const major = parseInt(match[1], 10) || 0
-  const minor = parseInt(match[2], 10) || 0
-  const patch = parseInt(match[3] || '0', 10) || 0
-
-  if (major !== 1) {
-    return major > 1
-      ? { minMajor: 21, maxMajor: null }
-      : { minMajor: 17, maxMajor: null }
-  }
-
-  if (minor <= 16) {
-    return { minMajor: 8, maxMajor: 15 }
-  }
-  if (minor === 17) {
-    return { minMajor: 16, maxMajor: 16 }
-  }
-  if (minor < 20 || (minor === 20 && patch <= 4)) {
-    return { minMajor: 17, maxMajor: 20 }
-  }
-  return { minMajor: 21, maxMajor: null }
 }
 
 function formatJavaCompatibilityRange(range) {
@@ -3656,27 +3835,6 @@ function parseJavaArgsFile(argsFilePath) {
   }
 }
 
-function mergeJavaCompatibilityRanges(primaryRange, fallbackRange) {
-  const normalizedPrimary = primaryRange || {}
-  const normalizedFallback = fallbackRange || {}
-  const minMajor = Math.max(
-    typeof normalizedPrimary.minMajor === 'number' ? normalizedPrimary.minMajor : 0,
-    typeof normalizedFallback.minMajor === 'number' ? normalizedFallback.minMajor : 0
-  )
-
-  const maxCandidates = [
-    normalizedPrimary.maxMajor,
-    normalizedFallback.maxMajor
-  ].filter((value) => typeof value === 'number')
-  const maxMajor = maxCandidates.length > 0 ? Math.min(...maxCandidates) : null
-
-  if (typeof maxMajor === 'number' && maxMajor < minMajor) {
-    return { minMajor, maxMajor: minMajor }
-  }
-
-  return { minMajor, maxMajor }
-}
-
 async function readInstalledVersionMetadata(versionId) {
   const versionDir = path.join(versionsPath, versionId)
   const candidates = [
@@ -3701,10 +3859,12 @@ async function getJavaCompatibilityRange(versionId) {
     const metadata = await readInstalledVersionMetadata(versionId)
     const versionData = metadata?.data || null
     if (versionData) {
-      const requiredMajor = inferRequiredJavaMajorFromVersionData(versionData, versionId)
-      const range = mergeJavaCompatibilityRanges({ minMajor: requiredMajor, maxMajor: null }, fallbackRange)
-      if (verboseLaunchLogging) console.log(`Detected required Java version: ${formatJavaCompatibilityRange(range)} (${metadata.versionFile})`)
-      return range
+      const requiredMajor = inferRequiredJavaMajorFromVersionData(versionData)
+      if (requiredMajor !== null) {
+        const range = getJavaCompatibilityRangeForRequiredMajor(requiredMajor) || fallbackRange
+        if (verboseLaunchLogging) console.log(`Detected required Java version: ${formatJavaCompatibilityRange(range)} (${metadata.versionFile})`)
+        return range
+      }
     }
 
     const versionDir = path.join(versionsPath, versionId)
@@ -3715,7 +3875,13 @@ async function getJavaCompatibilityRange(versionId) {
     for (const jarPath of jarCandidates) {
       const jarJavaMajor = getRequiredJavaMajorFromJar(jarPath)
       if (jarJavaMajor !== null) {
-        const range = mergeJavaCompatibilityRanges({ minMajor: jarJavaMajor, maxMajor: null }, fallbackRange)
+        // A class-file version is only a bytecode floor. The Minecraft ID
+        // fallback can legitimately raise it (for example Java 6 bytecode in
+        // a 1.6-era client that should be run with the managed Java 8 runtime).
+        const detectedRange = getJavaCompatibilityRangeForRequiredMajor(jarJavaMajor)
+        const range = detectedRange
+          ? mergeJavaCompatibilityRanges(fallbackRange, detectedRange)
+          : fallbackRange
         if (verboseLaunchLogging) console.log(`Detected required Java version from jar: ${formatJavaCompatibilityRange(range)} (${jarPath})`)
         return range
       }
@@ -3725,7 +3891,7 @@ async function getJavaCompatibilityRange(versionId) {
     return fallbackRange
   } catch (error) {
     console.warn(`Failed to detect required Java version for ${versionId}:`, error.message)
-    return { minMajor: 17, maxMajor: null }
+    return inferJavaCompatibilityRangeFromVersionId(versionId)
   }
 }
 
@@ -3734,31 +3900,24 @@ function expandPath(value) {
   return value.replace(/%([^%]+)%/g, (_, name) => process.env[name] || '')
 }
 
-function parseMemory(value) {
-  if (typeof value === 'string' && value.trim()) {
-    const match = value.trim().toUpperCase().match(/^(\d+)(G|M)?$/)
-    if (match) {
-      let requested = Number(match[1])
-      if (match[2] === 'M') {
-        requested = Math.floor(requested / 1024)
-      }
-      if (match[2] === undefined || match[2] === 'G') {
-        return `${requested}G`
-      }
-    }
-  }
-  return '2G'
-}
-
-
-
 async function findJavaPath(preferredPath, minMajor = 17, maxMajor = null, event = null) {
   const candidates = []
-  if (preferredPath) {
-    candidates.push(preferredPath)
-    candidates.push(expandPath(preferredPath))
+  const javaExecutableName = process.platform === 'win32' ? 'java.exe' : 'java'
+  const addCandidate = (value) => {
+    if (!value) return
+    const expanded = String(expandPath(String(value)) || '').trim().replace(/^["']|["']$/g, '')
+    if (!expanded) return
+    candidates.push(expanded)
+    try {
+      if (fsSync.statSync(expanded).isDirectory()) {
+        candidates.push(path.join(expanded, 'bin', javaExecutableName))
+      }
+    } catch {}
   }
-  candidates.push('java')
+
+  addCandidate(preferredPath)
+  addCandidate(process.env.JAVA_HOME)
+  addCandidate('java')
 
   // Add local JREs
   const jreDir = path.join(userData, 'jre')
@@ -3766,7 +3925,7 @@ async function findJavaPath(preferredPath, minMajor = 17, maxMajor = null, event
     const entries = fsSync.readdirSync(jreDir, { withFileTypes: true })
     entries.forEach((entry) => {
       if (entry.isDirectory()) {
-        const javaExe = path.join(jreDir, entry.name, 'bin', 'java.exe')
+        const javaExe = path.join(jreDir, entry.name, 'bin', javaExecutableName)
         if (fsSync.existsSync(javaExe)) {
           candidates.push(javaExe)
         }
@@ -3780,7 +3939,7 @@ async function findJavaPath(preferredPath, minMajor = 17, maxMajor = null, event
     const entries = fsSync.readdirSync(javaDir, { withFileTypes: true })
     entries.forEach((entry) => {
       if (entry.isDirectory()) {
-        const javaExe = path.join(javaDir, entry.name, 'bin', 'java.exe')
+        const javaExe = path.join(javaDir, entry.name, 'bin', javaExecutableName)
         if (fsSync.existsSync(javaExe)) {
           candidates.push(javaExe)
         }
@@ -3795,18 +3954,20 @@ async function findJavaPath(preferredPath, minMajor = 17, maxMajor = null, event
         if (line.trim()) candidates.push(line.trim())
       })
     }
-    const programFiles = [process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
+    const programFiles = Array.from(new Set([process.env.ProgramW6432, process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean)))
+    const vendorDirectories = ['Java', 'Eclipse Adoptium', 'Microsoft', 'Zulu']
     programFiles.forEach((programPath) => {
       if (!programPath) return
-      const base = path.join(programPath, 'Java')
-      try {
-        const entries = fsSync.readdirSync(base, { withFileTypes: true })
-        entries.forEach((entry) => {
-          if (!entry.isDirectory()) return
-          const candidate = path.join(base, entry.name, 'bin', 'java.exe')
-          candidates.push(candidate)
-        })
-      } catch {
+      for (const vendorDirectory of vendorDirectories) {
+        const base = path.join(programPath, vendorDirectory)
+        try {
+          const entries = fsSync.readdirSync(base, { withFileTypes: true })
+          entries.forEach((entry) => {
+            if (!entry.isDirectory()) return
+            addCandidate(path.join(base, entry.name))
+          })
+        } catch {
+        }
       }
     })
   } else {
@@ -4061,7 +4222,8 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
   if (profile.loader === 'fabric') {
     broadcastLaunchProgress({ message: 'Установка Fabric...', phase: 'preparing' })
     try {
-      const loaders = await getLoaderArtifactListFor(profile.versionId)
+      const loaderResponse = await getLoaderArtifactListFor(profile.versionId)
+      const loaders = Array.isArray(loaderResponse) ? loaderResponse : []
       const selected = profile.loaderVersion
         ? loaders.find((item) => item?.loader?.version === profile.loaderVersion || item?.version === profile.loaderVersion)
         : loaders.find((item) => item?.loader?.stable) || loaders[0]
@@ -4092,7 +4254,7 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
   } else if (profile.loader === 'forge') {
     broadcastLaunchProgress({ message: 'Установка Forge...', phase: 'preparing' })
     try {
-      const result = await getForgeVersionList({ minecraft: profile.versionId })
+      const result = await getForgeVersionsForMinecraft(profile.versionId)
       const forgeVersions = Array.isArray(result)
         ? result
         : result?.versions || []
@@ -4119,27 +4281,37 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       if (verboseLaunchLogging) console.log('Forge: installing', artifactName, 'for', profile.versionId)
 
       try {
-        const installedVersionId = await installForge(selected, root, { mcversion: profile.versionId, java: javaPath })
-        installedLoaderId = installedVersionId || `forge-${artifactName}`
+        if (selected.legacyClient) {
+          const legacyInstallation = await installLegacyForgeClient(selected, profile.versionId, root)
+          installedLoaderId = legacyInstallation.versionId
+          installedForgeClientJar = legacyInstallation.clientJar
+        } else {
+          const installedVersionId = await installForge(selected, root, { mcversion: profile.versionId, java: javaPath })
+          installedLoaderId = installedVersionId || `forge-${artifactName}`
+        }
         try {
-          const expectedForgeClientJar = path.join(root, 'libraries', 'net', 'minecraftforge', 'forge', artifactName, `forge-${artifactName}-client.jar`)
-          if (fsSync.existsSync(expectedForgeClientJar)) {
-            installedForgeClientJar = expectedForgeClientJar
-            if (verboseLaunchLogging) console.log('Found forge client jar:', installedForgeClientJar)
+          if (!installedForgeClientJar) {
+            const expectedForgeClientJar = path.join(root, 'libraries', 'net', 'minecraftforge', 'forge', artifactName, `forge-${artifactName}-client.jar`)
+            if (fsSync.existsSync(expectedForgeClientJar)) {
+              installedForgeClientJar = expectedForgeClientJar
+              if (verboseLaunchLogging) console.log('Found forge client jar:', installedForgeClientJar)
+            }
           }
 
-          // Try expected path first using computed artifact folder
-          const expectedForgeJar = path.join(root, 'libraries', 'net', 'minecraftforge', 'forge', artifactName, `forge-${artifactName}-installer.jar`)
-          if (fsSync.existsSync(expectedForgeJar)) {
-            installedForgeInstallerJar = expectedForgeJar
-            if (verboseLaunchLogging) console.log('Found forge installer jar at expected path:', installedForgeInstallerJar)
-          } else {
-            // Fallback to searching the libraries tree
-            installedForgeInstallerJar = await findForgeInstallerJar(root)
-            if (verboseLaunchLogging) console.log('Found forge installer jar via search:', installedForgeInstallerJar)
-          }
-          if (installedForgeInstallerJar) {
-            if (verboseLaunchLogging) console.log('Forge installer jar exists on disk:', fsSync.existsSync(installedForgeInstallerJar))
+          if (!selected.legacyClient) {
+            // Try expected path first using computed artifact folder
+            const expectedForgeJar = path.join(root, 'libraries', 'net', 'minecraftforge', 'forge', artifactName, `forge-${artifactName}-installer.jar`)
+            if (fsSync.existsSync(expectedForgeJar)) {
+              installedForgeInstallerJar = expectedForgeJar
+              if (verboseLaunchLogging) console.log('Found forge installer jar at expected path:', installedForgeInstallerJar)
+            } else {
+              // Fallback to searching the libraries tree
+              installedForgeInstallerJar = await findForgeInstallerJar(root)
+              if (verboseLaunchLogging) console.log('Found forge installer jar via search:', installedForgeInstallerJar)
+            }
+            if (installedForgeInstallerJar) {
+              if (verboseLaunchLogging) console.log('Forge installer jar exists on disk:', fsSync.existsSync(installedForgeInstallerJar))
+            }
           }
         } catch (err) {
           console.warn('Failed to locate forge installer jar:', err && (err.stack || err.message))
@@ -4169,17 +4341,18 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
         .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))
       const candidateVersions = [
         ...(requestedVersion ? [requestedVersion] : []),
-        ...stableVersions.filter((item) => item.version !== requestedVersion?.version)
+        ...stableVersions.filter((item) => item.version !== requestedVersion?.version),
+        ...neoVersions.filter((item) => item.version !== requestedVersion?.version && !item.stable)
       ]
       if (candidateVersions.length === 0) {
-        throw new Error(`No stable NeoForge version found for Minecraft ${profile.versionId}`)
+        throw new Error(`No NeoForge version found for Minecraft ${profile.versionId}`)
       }
       
       for (const selected of candidateVersions) {
         installedLoaderVersion = selected.version
         if (verboseLaunchLogging) console.log('NeoForge: trying to install', selected.version, 'for', profile.versionId)
         try {
-          const installedVersionId = await installNeoForged('neoforge', selected.version, root, { mcversion: profile.versionId, java: javaPath })
+          const installedVersionId = await installNeoForged(selected.project || 'neoforge', selected.version, root, { mcversion: profile.versionId, java: javaPath })
           installedLoaderId = installedVersionId || `neoforge-${selected.version}`
           const argsFileName = process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt'
           const argsFilePath = path.join(root, 'libraries', 'net', 'neoforged', 'neoforge', selected.version, argsFileName)
@@ -4314,109 +4487,24 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     }
   }
 
-  // Compute safe RAM to use for JVM based on user preference and system memory
-  function parseMemoryGB(value) {
-    if (value === 'auto' || value === 'Auto' || value === 'AUTO' || value === 'global') {
-      return null
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return Math.max(1, Math.floor(value))
-    }
-    if (typeof value === 'string' && value.trim()) {
-      const match = value.trim().toUpperCase().match(/^(\d+)(G|M)?$/)
-      if (match) {
-        let requested = Number(match[1])
-        if (match[2] === 'M') {
-          // convert megabytes to gigabytes, round down
-          return Math.max(1, Math.floor(requested / 1024))
-        }
-        return Math.max(1, requested)
+  const systemMemory = kuroBoostPlan.enabled
+    ? {
+        totalGB: kuroBoostPlan.hardware.ram.total,
+        availableGB: kuroBoostPlan.hardware.ram.free
       }
-    }
-    return null
-  }
-
-  function normalizeRamPreference(value) {
-    if (value === null || value === undefined) return 'global'
-    if (typeof value === 'number' && Number.isFinite(value)) return `${Math.max(1, Math.floor(value))}G`
-    if (typeof value !== 'string') return 'global'
-
-    const text = value.trim()
-    if (!text) return 'global'
-
-    const lower = text.toLowerCase()
-    if (lower === 'global' || lower === 'launcher' || lower === 'settings') return 'global'
-    if (lower === 'auto') return 'auto'
-
-    const match = text.toUpperCase().match(/^(\d+)\s*(G|GB|M|MB)?$/)
-    if (!match) return 'global'
-
-    const amount = Number(match[1])
-    const unit = match[2] || 'G'
-    if (unit === 'M' || unit === 'MB') return `${Math.max(1, Math.floor(amount / 1024))}G`
-    return `${Math.max(1, amount)}G`
-  }
-
-  function resolveRamPreference(profileRam, settingsRam) {
-    const normalizedProfileRam = normalizeRamPreference(profileRam)
-    const normalizedSettingsRam = normalizeRamPreference(settingsRam)
-
-    if (normalizedProfileRam !== 'global') {
-      return {
-        requested: normalizedProfileRam,
-        source: 'profile',
-        profile: normalizedProfileRam,
-        global: normalizedSettingsRam
-      }
-    }
-
-    const requested = normalizedSettingsRam === 'global' ? 'auto' : normalizedSettingsRam
-    return {
-      requested,
-      source: normalizedSettingsRam === 'global' ? 'auto' : 'launcher',
-      profile: normalizedProfileRam,
-      global: normalizedSettingsRam
-    }
-  }
-
-  function computeSafeRam(requestedValue, reserveGB = 3) {
-    const ONE_GB = 1024 * 1024 * 1024
-    const totalGB = Math.max(1, Math.floor(os.totalmem() / ONE_GB))
-
-    let freeGB = totalGB
-    try {
-      const freeMem = os.freemem()
-      freeGB = Math.max(1, Math.floor(freeMem / ONE_GB))
-    } catch {}
-
-    const hardMaxAllowed = Math.max(2, totalGB - Math.ceil(reserveGB))
-
-    // Handle 'auto' - calculate based on system memory
-    let requestedGB = parseMemoryGB(requestedValue)
-    if (requestedValue === 'auto' || requestedGB === null) {
-      // Auto should stay conservative, but not collapse to 2G just because
-      // Windows reports little "free" RAM while much more memory is reclaimable.
-      const autoFromFree = Math.floor(freeGB * 0.5)
-      const autoFromTotal = Math.floor(hardMaxAllowed * 0.75)
-      requestedGB = Math.max(2, Math.min(4, hardMaxAllowed, Math.max(autoFromFree, autoFromTotal)))
-      if (verboseLaunchLogging) console.log('Auto RAM calculation: using', requestedGB, 'GB based on', { freeGB, totalGB, hardMaxAllowed })
-    }
-
-    const maxAllowed = hardMaxAllowed
-    if (verboseLaunchLogging) console.log('RAM calculation:', { totalGB, freeGB, requestedGB, maxAllowed, reserveGB, requestedValue })
-
-    if (requestedGB <= maxAllowed && requestedGB >= 2) {
-      return `${requestedGB}G`
-    }
-
-    return `${Math.max(2, maxAllowed)}G`
-  }
-
-  const baseRamPreference = resolveRamPreference(profile.ram, launcherSettings.ram)
-  const ramPreference = kuroBoostPlan.enabled && baseRamPreference.source !== 'profile'
-    ? { ...baseRamPreference, requested: kuroBoostPlan.recommendedRam, source: 'kuroboost' }
-    : baseRamPreference
-  const safeRam = computeSafeRam(ramPreference.requested, kuroBoostPlan.enabled && kuroBoostPlan.hardware.laptop ? 4 : 3)
+    : await getSystemMemoryInfo()
+  const memoryAllocation = calculateMemoryAllocation({
+    profileRam: profile.ram,
+    settingsRam: launcherSettings.ram,
+    totalGB: systemMemory.totalGB,
+    freeGB: systemMemory.availableGB,
+    reserveGB: kuroBoostPlan.enabled && kuroBoostPlan.hardware.laptop ? 4 : 3,
+    // KuroBoost may choose memory only when the effective profile/launcher
+    // preference is Auto. Explicit values always remain authoritative.
+    boostRecommendedRam: kuroBoostPlan.enabled ? kuroBoostPlan.recommendedRam : null
+  })
+  const ramPreference = memoryAllocation
+  const safeRam = memoryAllocation.max
 
   // Determine base version JSON path (could be either <id>.json or version.json)
   const baseJsonCandidate = path.join(versionsPath, profile.versionId, `${profile.versionId}.json`)
@@ -4470,7 +4558,7 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     version: versionOption,
     memory: {
       max: safeRam,
-      min: safeRam
+      min: memoryAllocation.min
     },
     javaPath,
     overrides: {
@@ -4486,8 +4574,10 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     if (verboseLaunchLogging) console.log(`[Launch] Using main minecraft root for libraries: ${root}`)
     if (verboseLaunchLogging) console.log(`[Launch] Using modpack game directory: ${modpackGameDir}`)
     options.root = root  // Keep main minecraft for libraries/versions
-    // Keep runtime-relative mod paths, such as FancyMenu [source:local], inside the modpack.
-    options.overrides.cwd = modpackGameDir
+    // NeoForge arg files contain root-relative paths like libraries/... and versions/...
+    // so the process must start from the shared Minecraft root. --gameDir still points
+    // the game itself at the modpack directory.
+    options.overrides.cwd = profile.loader === 'neoforge' ? root : modpackGameDir
     // Use overrides to set game directory - this sets --gameDir in launch args
     options.overrides.gameDirectory = modpackGameDir
   } else {
@@ -4526,12 +4616,9 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
           ? JSON.parse(fsSync.readFileSync(baseVersionJsonPath, 'utf-8'))
           : null
         const legacyClassPathEntries = getBaseLibraryRelativePaths(baseVersionJson)
-        if (fsSync.existsSync(baseJar)) {
-          legacyClassPathEntries.push(path.relative(root, baseJar).replace(/\\/g, '/'))
-        }
 
         appendJvmPropertyList(resolvedLoaderJvmArgs, 'legacyClassPath', legacyClassPathEntries)
-        if (verboseLaunchLogging) console.log('NeoForge legacyClassPath augmented with vanilla libraries:', legacyClassPathEntries.length)
+        if (verboseLaunchLogging) console.log('NeoForge legacyClassPath augmented with inherited libraries:', legacyClassPathEntries.length)
       } catch (e) {
         console.warn('Failed to augment NeoForge legacy classpath:', e && e.message)
       }
@@ -4647,10 +4734,13 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
                   for (const rel of uniqueNative) {
                     const jarFull = path.join(root, rel.replace(/\//g, path.sep))
                     try {
-                      if (fsSync.existsSync(jarFull)) {
-                        const zip = new AdmZip(jarFull)
-                        zip.extractAllTo(nativeDest, true)
-                      }
+                        if (fsSync.existsSync(jarFull)) {
+                          const zip = new AdmZip(jarFull)
+                          extractZipSafely(zip, nativeDest, {
+                            maxEntryBytes: 256 * 1024 * 1024,
+                            maxTotalBytes: 1024 * 1024 * 1024
+                          })
+                        }
                     } catch (e) {
                       if (verboseLaunchLogging) console.warn('Failed to extract native jar', jarFull, e && e.message)
                     }
@@ -4935,9 +5025,16 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     options.customArgs = dedupeJvmArgsPreservingPairs(options.customArgs)
   }
 
-  const requestedGB = ramPreference.requested === 'auto' ? -1 : parseMemoryGB(ramPreference.requested)
-  if (parseMemoryGB(safeRam) < (requestedGB > 0 ? requestedGB : 999)) {
+  const requestedGB = parseMemoryGB(ramPreference.requested)
+  if (ramPreference.automatic && requestedGB !== null && memoryAllocation.effectiveGB < requestedGB) {
     broadcastLaunchProgress({ message: `Память скорректирована до ${safeRam}`, phase: 'preparing' })
+  }
+  if (ramPreference.exceedsSystemMemory) {
+    broadcastLaunchProgress({
+      message: `Выбрано ${safeRam}, при этом в системе определено ${ramPreference.totalGB} GB RAM. Значение оставлено без изменения.`,
+      tone: 'warning',
+      phase: 'preparing'
+    })
   }
   broadcastLaunchProgress({
     message: ramPreference.source === 'launcher'
@@ -5051,20 +5148,10 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     broadcastLaunchProgress({ message: text, stream: 'log', phase: 'preparing' })
   })
 
-  launcher.on('close', async (code) => {
+  launcher.on('close', (code) => {
     appendLaunchLog(launchLogPath, 'close', `MCLC close event: ${code}`, authorization)
-    if (code !== 0) {
-      const crashSummary = await summarizeLatestCrashReport(gameDirectoryForLaunch)
-      const launchSummary = crashSummary ? null : await summarizeLatestKuroLaunchLog(gameDirectoryForLaunch)
-      const failureSummary = crashSummary || launchSummary
-      broadcastLaunchProgress({
-        message: failureSummary?.message
-          ? `Minecraft завершился с кодом ${code}: ${failureSummary.message}`
-          : `Minecraft завершился с кодом ${code}`,
-        tone: 'error',
-        phase: 'error'
-      })
-    }
+    // The child close handler below owns the single terminal UI event. MCLC
+    // also emits close, and two asynchronous summaries can resurrect an error.
   })
 
   try {
@@ -5100,25 +5187,28 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       throw new Error(launcherFailureDetail || 'Не удалось запустить Minecraft. Проверьте Java и версию.')
     }
     minecraftProcessActive = true
+    let terminalLaunchEventSent = false
 
     broadcastLaunchProgress({
       message: 'Окно Minecraft открыто. Передаю управление игре...',
-      gameStarted: true
+      gameStarted: true,
+      phase: 'running'
     })
 
     if (mainWindow) {
       setTimeout(() => {
         try {
-          mainWindow?.hide()
+          if (minecraftProcessActive) mainWindow?.hide()
         } catch {}
       }, 180)
     }
 
     child.on('error', (error) => {
       minecraftProcessActive = false
+      terminalLaunchEventSent = true
       appendLaunchLog(launchLogPath, 'error', `Child process error: ${error.message}`, authorization)
       console.error('Launch error', error)
-      broadcastLaunchProgress({ message: `Ошибка запуска: ${error.message}`, tone: 'error', phase: 'error' })
+      broadcastLaunchProgress({ message: `Ошибка запуска: ${error.message}`, tone: 'error', phase: 'error', gameExited: true })
     })
 
     child.on('close', async (code) => {
@@ -5132,6 +5222,9 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
         mainWindow.show()
         mainWindow.focus()
       }
+
+      if (terminalLaunchEventSent) return
+      terminalLaunchEventSent = true
 
       const gameDirectory = gameDirectoryForLaunch
       const crashSummary = code === 0 ? null : await summarizeLatestCrashReport(gameDirectory)
@@ -5149,7 +5242,11 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
           ? `Игра завершена с кодом ${code}: ${failureSummary.message}`
           : `Игра завершена с кодом ${code}`
 
-      broadcastLaunchProgress({ message: exitMessage, gameExited: true })
+      broadcastLaunchProgress({
+        message: exitMessage, gameExited: true, exitCode: code,
+        tone: code === 0 ? 'success' : 'error',
+        phase: code === 0 ? 'closed' : 'error'
+      })
     })
 
     return true
@@ -5163,7 +5260,7 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
         mainWindow.focus()
       } catch {}
     }
-    broadcastLaunchProgress({ message: `Не удалось запустить Minecraft: ${launchError.message}` })
+    broadcastLaunchProgress({ message: `Не удалось запустить Minecraft: ${launchError.message}`, tone: 'error', phase: 'error', gameExited: true })
     throw new Error(`Не удалось запустить Minecraft: ${launchError.message}`)
   }
 }
@@ -5349,7 +5446,7 @@ ipcMain.handle('launcher:getLoaderVersions', async (event, minecraftVersion, loa
   }
 
   if (loader === 'forge') {
-    const result = await getForgeVersionList({ minecraft: minecraftVersion })
+    const result = await getForgeVersionsForMinecraft(minecraftVersion)
     const versions = Array.isArray(result) ? result : result?.versions || Object.values(result || {})
     return versions
       .map((item) => ({
@@ -5397,6 +5494,10 @@ ipcMain.handle('launcher:getSettings', async () => {
 ipcMain.handle('launcher:saveSettings', async (event, settings) => {
   await saveSettings(settings)
   return true
+})
+
+ipcMain.handle('launcher:getSystemMemory', async () => {
+  return await getSystemMemoryInfo()
 })
 
 ipcMain.handle('launcher:getAuthState', async () => {

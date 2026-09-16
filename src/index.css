@@ -104,12 +104,21 @@ body[data-accent="blue"] {
 
 /* PINK ACCENT */
 body[data-accent="pink"] {
-  --accent: #ec4899;
-  --accent-rgb: 236, 72, 153;
-  --accent-light: rgba(236, 72, 153, 0.24);
-  --accent-dark: #be185d;
-  --accent-border: rgba(236, 72, 153, 0.45);
-  --accent-bg: rgba(236, 72, 153, 0.12);
+  --accent: #f052a0;
+  --accent-rgb: 240, 82, 160;
+  --accent-light: #ff82bd;
+  --accent-dark: #c72f78;
+  --accent-border: rgba(240, 82, 160, 0.45);
+  --accent-bg: rgba(240, 82, 160, 0.12);
+}
+
+body.theme-light[data-accent="pink"] {
+  --accent: #d92f82;
+  --accent-rgb: 217, 47, 130;
+  --accent-light: #f267aa;
+  --accent-dark: #a91f62;
+  --accent-border: rgba(217, 47, 130, 0.38);
+  --accent-bg: rgba(217, 47, 130, 0.1);
 }
 
 /* WHITE ACCENT */
@@ -7737,21 +7746,21 @@ h6 {
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 52px;
+  gap: 7px;
+  min-height: 54px;
 }
 
 .sidebar-logo {
-  width: 38px;
-  height: 38px;
+  width: 52px;
+  height: 52px;
   object-fit: contain;
-  filter: drop-shadow(0 0 12px rgba(var(--accent-rgb), 0.28));
+  filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.3));
 }
 
 .sidebar-brand-copy {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -8840,6 +8849,17 @@ body.theme-light .top-search input::placeholder {
   height: 320px !important;
 }
 
+.skin-preview-canvas {
+  overflow: hidden;
+}
+
+.skin-preview-canvas > .skin-viewer-surface {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+}
+
 @media (max-width: 1180px) {
   .launcher-sidebar {
     padding-top: 48px !important;
@@ -9525,6 +9545,22 @@ body.theme-light[data-accent="red"] {
   --light-accent-ribbon-strong: rgba(255, 46, 46, 0.12);
 }
 
+body.theme-light[data-accent="pink"] {
+  --accent: #d92f82;
+  --accent-rgb: 217, 47, 130;
+  --accent-light: #f267aa;
+  --accent-dark: #a91f62;
+  --accent-border: rgba(217, 47, 130, 0.38);
+  --accent-bg: rgba(217, 47, 130, 0.1);
+  --light-bg-start: #fcfafb;
+  --light-bg-mid: #f8f0f4;
+  --light-bg-end: #f0eef2;
+  --light-accent-wash: rgba(217, 47, 130, 0.043);
+  --light-accent-line: rgba(217, 47, 130, 0.024);
+  --light-accent-ribbon: rgba(217, 47, 130, 0.1);
+  --light-accent-ribbon-strong: rgba(217, 47, 130, 0.13);
+}
+
 body.theme-light[data-accent="white"] {
   --accent: #6f6f6f;
   --accent-rgb: 111, 111, 111;
@@ -10091,11 +10127,32 @@ body.theme-light .hero-carousel-card {
   right: 16px;
 }
 
-.hero-carousel-card .hero-copy {
+.hero-content-stack {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  z-index: 2;
   top: -10px;
   margin-left: 30px;
   padding-left: 0;
   width: min(540px, calc(100% - 48px));
+}
+
+.hero-height-reference {
+  display: grid;
+  grid-area: 1 / 1;
+  min-width: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hero-content-stack .hero-copy {
+  grid-area: 1 / 1;
+  align-self: center;
+  width: 100%;
+  min-width: 0;
+  top: 0;
+  margin: 0;
 }
 
 .hero-carousel-card .hero-nav {
@@ -10226,7 +10283,11 @@ body.theme-light .hero-carousel-card {
 }
 
 @media (max-width: 860px) {
-  .hero-carousel-card .hero-copy {
+  .hero-carousel-card {
+    padding: 28px 28px 80px;
+  }
+
+  .hero-content-stack {
     top: -6px;
     margin-left: 0;
     width: min(560px, 100%);
@@ -11637,4 +11698,1028 @@ body[data-font="minecraft"] .search-title {
 
 .modrinth-grid .modpack-create-grid label {
   min-height: 0;
+}
+
+/* One activity drives both the header and the bottom notice. */
+.header-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-status .status-dot {
+  flex-shrink: 0;
+}
+
+.workspace-shell .header-status.tone-error,
+.progress-panel.tone-error {
+  border-color: rgba(255, 75, 85, 0.4) !important;
+}
+
+.workspace-shell .header-status.tone-error .status-dot {
+  background: #ff4b55;
+}
+
+.progress-panel .progress-label {
+  overflow-wrap: anywhere;
+  text-transform: none;
+  margin-bottom: 0;
+}
+
+.progress-panel .progress-bar-fill {
+  min-height: 0;
+  height: 100%;
+}
+
+/* Keep accent glows visible around workspace cards. */
+.workspace-shell {
+  --panel-glow-bleed: 24px;
+}
+
+.workspace-shell .content {
+  position: relative;
+  z-index: 1;
+  height: calc(100vh - 132px) !important;
+  margin: 4px calc(0px - var(--panel-glow-bleed)) 0 !important;
+  padding:
+    12px
+    calc(var(--panel-glow-bleed) + 8px)
+    calc(var(--panel-glow-bleed) + 18px)
+    var(--panel-glow-bleed) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.workspace-shell .header {
+  z-index: 30 !important;
+}
+
+.workspace-shell .scrollable-content {
+  overflow: visible !important;
+  scrollbar-gutter: auto !important;
+}
+
+.workspace-shell .dashboard-grid,
+.workspace-shell .versions-grid,
+.workspace-shell .profiles-grid,
+.workspace-shell .modrinth-grid,
+.workspace-shell .settings-grid,
+.workspace-shell .skins-grid,
+.workspace-shell .dashboard-main-column,
+.workspace-shell .dashboard-side-column,
+.workspace-shell .settings-side-stack {
+  position: relative;
+  overflow: visible !important;
+}
+
+.workspace-shell .panel,
+.workspace-shell .glass-card,
+.workspace-shell .quick-card,
+.workspace-shell .rich-news-card,
+.workspace-shell .side-widget,
+.workspace-shell .hero-card {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+}
+
+.workspace-shell .panel:hover,
+.workspace-shell .panel:focus-within,
+.workspace-shell .glass-card:hover,
+.workspace-shell .glass-card:focus-within,
+.workspace-shell .quick-card:hover,
+.workspace-shell .quick-card:focus-within,
+.workspace-shell .rich-news-card:hover,
+.workspace-shell .rich-news-card:focus-within,
+.workspace-shell .side-widget:hover,
+.workspace-shell .side-widget:focus-within,
+.workspace-shell .hero-card:hover,
+.workspace-shell .hero-card:focus-within {
+  z-index: 8;
+}
+
+.workspace-shell .hero-card,
+.workspace-shell .rich-news-card {
+  overflow: hidden;
+}
+
+.workspace-shell .settings-side-stack .settings-folder-panel {
+  overflow: visible !important;
+}
+
+@media (max-width: 760px) {
+  .workspace-shell {
+    --panel-glow-bleed: 16px;
+  }
+}
+
+/* Quick access follows the selected accent in dark theme too. */
+body.theme-dark .quick-card {
+  background:
+    linear-gradient(145deg, rgba(var(--accent-rgb), 0.07), rgba(255, 255, 255, 0.026)),
+    rgba(14, 16, 22, 0.62) !important;
+  border-color: rgba(var(--accent-rgb), 0.16) !important;
+}
+
+body.theme-dark .quick-card:hover,
+body.theme-dark .quick-card:focus-visible {
+  background:
+    linear-gradient(145deg, rgba(var(--accent-rgb), 0.13), rgba(255, 255, 255, 0.04)),
+    rgba(16, 18, 24, 0.68) !important;
+  border-color: rgba(var(--accent-rgb), 0.34) !important;
+  box-shadow: 0 14px 32px rgba(var(--accent-rgb), 0.13) !important;
+}
+
+body.theme-dark .quick-icon,
+body.theme-dark .quick-icon.red,
+body.theme-dark .quick-icon.green,
+body.theme-dark .quick-icon.dark-red,
+body.theme-dark .quick-icon.blue,
+body.theme-dark .quick-icon.wine,
+body.theme-dark .quick-icon.violet,
+body.theme-dark .quick-icon.ember,
+body.theme-dark .quick-icon.amber {
+  background: rgba(var(--accent-rgb), 0.18) !important;
+  color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.14) !important;
+}
+
+body.theme-dark[data-accent="white"] .quick-card {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.026)),
+    rgba(16, 17, 21, 0.66) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+body.theme-dark[data-accent="white"] .quick-card:hover,
+body.theme-dark[data-accent="white"] .quick-card:focus-visible {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04)),
+    rgba(18, 19, 23, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.32) !important;
+  box-shadow: 0 14px 32px rgba(255, 255, 255, 0.08) !important;
+}
+
+body.theme-dark[data-accent="white"] .quick-icon,
+body.theme-dark[data-accent="white"] .quick-icon.red,
+body.theme-dark[data-accent="white"] .quick-icon.green,
+body.theme-dark[data-accent="white"] .quick-icon.dark-red,
+body.theme-dark[data-accent="white"] .quick-icon.blue,
+body.theme-dark[data-accent="white"] .quick-icon.wine,
+body.theme-dark[data-accent="white"] .quick-icon.violet,
+body.theme-dark[data-accent="white"] .quick-icon.ember,
+body.theme-dark[data-accent="white"] .quick-icon.amber {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Smooth theme/accent changes and KuroBoost toggle motion. */
+@keyframes themeSoftSwitchFade {
+  0% {
+    opacity: 0;
+  }
+
+  28% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+body,
+.app-shell,
+.live-bg,
+.noise-overlay,
+.launcher-sidebar,
+.workspace-shell,
+.workspace-shell .header,
+.glass-panel,
+.panel,
+.side-widget,
+.quick-card,
+.quick-icon,
+.sidebar-profile-card,
+.boost-card,
+.boost-head svg,
+.boost-title,
+.boost-text,
+.launcher-sidebar .nav-button,
+.sidebar-wide-button,
+.header-status,
+.top-search,
+.top-search input,
+.custom-select-trigger,
+input,
+textarea,
+select,
+.button,
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.outline-button,
+.settings-toggle-card,
+.settings-toggle-pill,
+.settings-toggle-thumb,
+.profile-card,
+.version-card,
+.installed-item,
+.search-card,
+.rich-news-card,
+.modal-content,
+.tag,
+.filter-btn,
+.pagination-btn,
+.stat-card,
+.stat-fill,
+.progress-fill {
+  transition:
+    background var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    border-color var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    color var(--theme-shift-color-duration, 420ms) ease,
+    fill var(--theme-shift-color-duration, 420ms) ease,
+    stroke var(--theme-shift-color-duration, 420ms) ease,
+    opacity var(--theme-shift-opacity-duration, 320ms) ease,
+    filter var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms ease,
+    width 300ms ease;
+}
+
+body.theme-soft-switch {
+  --theme-shift-duration: 980ms;
+  --theme-shift-color-duration: 860ms;
+  --theme-shift-opacity-duration: 680ms;
+}
+
+body.theme-soft-switch .app-shell::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  background: rgba(6, 8, 12, 0.08);
+  backdrop-filter: saturate(0.96);
+  animation: themeSoftSwitchFade 980ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.boost-card {
+  position: relative;
+  border-color: rgba(var(--accent-rgb), 0.14);
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    background 0.25s ease,
+    color 0.22s ease;
+}
+
+.boost-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(var(--accent-rgb), 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 24px rgba(var(--accent-rgb), 0.11);
+}
+
+.boost-card.active {
+  border-color: rgba(var(--accent-rgb), 0.36) !important;
+  background:
+    linear-gradient(135deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.06)),
+    var(--glass-bg) !important;
+  box-shadow: 0 12px 30px rgba(var(--accent-rgb), 0.16);
+}
+
+.boost-card.active .boost-head svg {
+  color: var(--accent);
+}
+
+.boost-toggle {
+  color: var(--text-primary);
+  transition: color 220ms ease;
+}
+
+.toggle-pill {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.toggle-pill .toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  transition: transform 0.25s ease;
+}
+
+.toggle-pill.active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-light)) !important;
+  border-color: transparent;
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.34) !important;
+}
+
+.toggle-pill.active .toggle-thumb {
+  transform: translateX(18px);
+}
+
+body[data-accent="white"] .settings-toggle-pill.active .settings-toggle-thumb,
+body[data-accent="white"] .toggle-pill.active .toggle-thumb {
+  background: #171920;
+}
+
+body.theme-light .boost-card.active {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 247, 251, 0.86)),
+    linear-gradient(90deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.05) 56%, transparent 86%) !important;
+  border-color: rgba(var(--accent-rgb), 0.34) !important;
+  box-shadow: 0 14px 28px rgba(20, 26, 38, 0.1), 0 10px 26px rgba(var(--accent-rgb), 0.13);
+}
+
+body.theme-light .toggle-pill {
+  background: rgba(18, 24, 35, 0.08);
+  border-color: rgba(18, 24, 35, 0.11);
+}
+
+body.theme-light .toggle-pill .toggle-thumb {
+  box-shadow: 0 3px 10px rgba(20, 26, 38, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.theme-soft-switch .app-shell::after {
+    display: none !important;
+    animation: none !important;
+  }
+
+  body,
+  .app-shell,
+  .live-bg,
+  .launcher-sidebar,
+  .workspace-shell .header,
+  .panel,
+  .quick-card,
+  .boost-card,
+  .settings-toggle-card,
+  .settings-toggle-pill,
+  .toggle-pill,
+  .toggle-pill .toggle-thumb {
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Modpack Center */
+.modrinth-grid .modpack-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.modrinth-grid .modpack-center-main,
+.modrinth-grid .modpack-center-create {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+  border-radius: 8px;
+  background:
+    linear-gradient(145deg, rgba(var(--accent-rgb), 0.055), rgba(255, 255, 255, 0.018)),
+    rgba(13, 15, 20, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  transition:
+    background var(--theme-shift-duration, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    border-color var(--theme-shift-duration, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow var(--theme-shift-duration, 420ms) cubic-bezier(0.22, 1, 0.36, 1),
+    color var(--theme-shift-color-duration, 320ms) ease;
+}
+
+.modrinth-grid .modpack-center-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modrinth-grid .modpack-center-create {
+  align-self: stretch;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.026), rgba(var(--accent-rgb), 0.04)),
+    rgba(13, 15, 20, 0.48);
+}
+
+.modrinth-grid .modpack-center-create .workbench-title {
+  margin-bottom: 12px;
+}
+
+.modrinth-grid .modpack-center-create .modpack-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.modrinth-grid .modpack-center-create .modpack-create-grid > label {
+  min-height: 0;
+}
+
+.modrinth-grid .modpack-center-create .modpack-create-grid .button {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 40px;
+}
+
+.modrinth-grid .modpack-center-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.modrinth-grid .modpack-center-kicker {
+  margin-bottom: 5px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.modrinth-grid .modpack-center-header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1.22;
+}
+
+.modrinth-grid .modpack-center-header p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.modrinth-grid .modpack-center-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.26);
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.11);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.modrinth-grid .modpack-center-selector {
+  display: grid;
+  grid-template-columns: minmax(128px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.modrinth-grid .modpack-center-selector > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.modrinth-grid .modpack-center-hero {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(var(--accent-rgb), 0.13), transparent 58%),
+    rgba(0, 0, 0, 0.14);
+}
+
+.modrinth-grid .modpack-center-avatar {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color: var(--button-text);
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: 0 12px 26px rgba(var(--accent-rgb), 0.2);
+}
+
+.modrinth-grid .modpack-center-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.modrinth-grid .modpack-center-title {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.modrinth-grid .modpack-center-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modrinth-grid .modpack-center-meta span,
+.modrinth-grid .modpack-center-path {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid rgba(var(--accent-rgb), 0.13);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.modrinth-grid .modpack-center-path {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modrinth-grid .modpack-center-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.modrinth-grid .modpack-center-stats > div {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.modrinth-grid .modpack-center-stats span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.modrinth-grid .modpack-center-stats strong {
+  display: block;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.modrinth-grid .modpack-center-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.modrinth-grid .modpack-center-actions .button,
+.modrinth-grid .modpack-center-actions .outline-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  height: auto;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  line-height: 1.18;
+  white-space: normal;
+}
+
+.modrinth-grid .modpack-center-actions svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+.modrinth-grid .modpack-center-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.modrinth-grid .modpack-center-installed-search {
+  min-width: 0;
+  height: 40px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.15);
+  color: var(--text-secondary);
+}
+
+.modrinth-grid .modpack-center-installed-search:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.48);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.12);
+}
+
+.modrinth-grid .modpack-center-installed-search svg {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-installed-search input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--text-primary);
+  box-shadow: none !important;
+}
+
+.modrinth-grid .modpack-center-installed-search input:focus {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.modrinth-grid .modpack-center-installed-search button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+.modrinth-grid .modpack-center-installed-search button:hover {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-search-count {
+  min-height: 34px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.modrinth-grid .modpack-center-search-count strong {
+  min-width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.modrinth-grid .modpack-center-tabs button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.15);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.modrinth-grid .modpack-center-tabs button.active {
+  border-color: rgba(var(--accent-rgb), 0.42);
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.08);
+}
+
+.modrinth-grid .modpack-center-tabs strong {
+  min-width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.modrinth-grid .modpack-center-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.modrinth-grid .modpack-center-category-card {
+  min-width: 0;
+  min-height: 66px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.15);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.12);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.modrinth-grid .modpack-center-category-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.36);
+  background: rgba(var(--accent-rgb), 0.09);
+}
+
+.modrinth-grid .modpack-center-category-card svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-category-card > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.modrinth-grid .modpack-center-category-card strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.modrinth-grid .modpack-center-category-card small {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.modrinth-grid .modpack-center-addon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modrinth-grid .modpack-center-addon-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.modrinth-grid .modpack-center-addon-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.13);
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-addon-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.modrinth-grid .modpack-center-addon-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.modrinth-grid .modpack-center-addon-main strong {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.modrinth-grid .modpack-center-addon-main > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.modrinth-grid .modpack-center-addon-state.enabled {
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-addon-state.disabled {
+  color: var(--text-muted);
+}
+
+.modrinth-grid .modpack-center-addon-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.modrinth-grid .modpack-center-addon-actions .outline-button {
+  min-width: 0;
+  min-height: 32px;
+  height: auto;
+  padding: 6px 9px;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.modrinth-grid .modpack-center-empty-state {
+  min-height: 162px;
+  padding: 18px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.28);
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.055);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.modrinth-grid .modpack-center-empty-state.compact {
+  min-height: 118px;
+}
+
+.modrinth-grid .modpack-center-empty-state svg {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.modrinth-grid .modpack-center-empty-state strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.modrinth-grid .modpack-center-empty-state span {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+body.theme-light .modrinth-grid .modpack-center-main,
+body.theme-light .modrinth-grid .modpack-center-create {
+  background:
+    linear-gradient(145deg, rgba(var(--accent-rgb), 0.07), rgba(255, 255, 255, 0.68)),
+    rgba(246, 247, 251, 0.9);
+  border-color: rgba(var(--accent-rgb), 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.74);
+}
+
+body.theme-light .modrinth-grid .modpack-center-hero,
+body.theme-light .modrinth-grid .modpack-center-stats > div,
+body.theme-light .modrinth-grid .modpack-center-installed-search,
+body.theme-light .modrinth-grid .modpack-center-tabs button,
+body.theme-light .modrinth-grid .modpack-center-category-card,
+body.theme-light .modrinth-grid .modpack-center-addon-row {
+  background: rgba(255, 255, 255, 0.64);
+  border-color: rgba(20, 26, 38, 0.09);
+}
+
+body.theme-light .modrinth-grid .modpack-center-tabs button.active {
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.28);
+}
+
+body.theme-light .modrinth-grid .modpack-center-meta span,
+body.theme-light .modrinth-grid .modpack-center-path {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(20, 26, 38, 0.08);
+}
+
+body[data-font="minecraft"] .modrinth-grid .modpack-center-title,
+body[data-font="minecraft"] .modrinth-grid .modpack-center-header h2,
+body[data-font="minecraft"] .modrinth-grid .modpack-center-category-card strong,
+body[data-font="minecraft"] .modrinth-grid .modpack-center-addon-main strong {
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+
+body[data-font="minecraft"] .modrinth-grid .modpack-center-actions .button,
+body[data-font="minecraft"] .modrinth-grid .modpack-center-actions .outline-button,
+body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
+  min-height: 44px;
+}
+
+@media (max-width: 1180px) {
+  .modrinth-grid .modpack-center {
+    grid-template-columns: 1fr;
+  }
+
+  .modrinth-grid .modpack-center-actions,
+  .modrinth-grid .modpack-center-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .modrinth-grid .modpack-center-create .modpack-create-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .modrinth-grid .modpack-center-selector,
+  .modrinth-grid .modpack-center-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .modrinth-grid .modpack-center-header {
+    flex-direction: column;
+  }
+
+  .modrinth-grid .modpack-center-stats,
+  .modrinth-grid .modpack-center-overview,
+  .modrinth-grid .modpack-center-actions,
+  .modrinth-grid .modpack-center-tools,
+  .modrinth-grid .modpack-center-tabs {
+    grid-template-columns: 1fr;
+  }
+
+  .modrinth-grid .modpack-center-search-count {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .modrinth-grid .modpack-center-addon-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .modrinth-grid .modpack-center-addon-actions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .modrinth-grid .modpack-center-addon-actions .outline-button {
+    flex: 1 1 0;
+  }
 }

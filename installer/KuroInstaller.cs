@@ -312,7 +312,7 @@ namespace KuroSetup
             {
                 case "windowTitle": return ru ? "Установка KuroLauncher" : "KuroLauncher Setup";
                 case "welcomeTitle": return ru ? "Установка KuroLauncher" : "KuroLauncher Setup";
-                case "welcomeText": return ru ? "Версия 0.4.0 с авторскими проектами, RU/EN интерфейсом, настройками запуска и аккуратным тёмным оформлением." : "Version 0.4.0 with author projects, RU/EN interface, launch settings, and a clean dark style.";
+                case "welcomeText": return ru ? "Версия 0.5.0 с центром модпака, поиском дополнений, RU/EN интерфейсом и аккуратным тёмным оформлением." : "Version 0.5.0 with Modpack Center, add-on search, RU/EN interface, and a clean dark style.";
                 case "featureFast": return ru ? "Быстрый запуск игры" : "Fast game launch";
                 case "featureMods": return ru ? "Моды, сборки и профили" : "Mods, builds, and profiles";
                 case "featureBoost": return ru ? "KuroBoost и настройки лаунчера" : "KuroBoost and launcher settings";
@@ -549,7 +549,7 @@ namespace KuroSetup
 
             DrawLogoMark(g, 24, 15, 24);
             TextRenderer.DrawText(g, T("windowTitle"), KuroTheme.StrongFont, new Rectangle(58, 15, 170, 24), KuroTheme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            TextRenderer.DrawText(g, "v0.4.0", KuroTheme.SmallFont, new Rectangle(230, 15, 80, 24), KuroTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            TextRenderer.DrawText(g, "v0.5.0", KuroTheme.SmallFont, new Rectangle(230, 15, 80, 24), KuroTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
 
             DrawWindowButton(g, RectMin(), "−", hover == "min");
             DrawWindowButton(g, RectClose(), "×", hover == "close");
@@ -682,7 +682,7 @@ namespace KuroSetup
                 g.DrawPath(pen, path);
             }
             TextRenderer.DrawText(g, "KUROLAUNCHER", KuroTheme.StrongFont, top, KuroTheme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, IsRu() ? "0.4.0  •  кастомный установщик" : "0.4.0  •  custom setup", KuroTheme.SmallFont, new Rectangle(top.X, top.Y + 28, top.Width, 22), KuroTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, IsRu() ? "0.5.0  •  кастомный установщик" : "0.5.0  •  custom setup", KuroTheme.SmallFont, new Rectangle(top.X, top.Y + 28, top.Width, 22), KuroTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
             Rectangle logoRect = new Rectangle(rect.X + (rect.Width - 112) / 2, rect.Y + 128, 112, 112);
             using (GraphicsPath path = KuroTheme.Rounded(logoRect, 28))
@@ -1205,7 +1205,7 @@ namespace KuroSetup
                 string uninstall = Path.Combine(installPath, "Uninstall KuroLauncher.exe");
                 RegistryKey key = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\KuroLauncher");
                 key.SetValue("DisplayName", "KuroLauncher");
-                key.SetValue("DisplayVersion", "0.4.0");
+                key.SetValue("DisplayVersion", "0.5.0");
                 key.SetValue("Publisher", "KuroLauncher Team");
                 key.SetValue("InstallLocation", installPath);
                 key.SetValue("DisplayIcon", exe);

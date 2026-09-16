@@ -122,7 +122,7 @@ namespace KuroSetup
             using (SolidBrush muted = new SolidBrush(KuroTheme.Muted))
             {
                 SizeF titleSize = g.MeasureString(windowCaption, KuroTheme.StrongFont);
-                g.DrawString("v0.4.0", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
+                g.DrawString("v0.5.0", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
             }
 
             DrawWindowButton(g, Width - 98, 15, "−");

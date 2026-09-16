@@ -31,6 +31,7 @@ try {
   New-Item -ItemType Directory -Force -Path $customDir | Out-Null
 
   $payload = Join-Path $customDir 'payload.zip'
+  $payloadCompilerPath = 'build\custom-installer\payload.zip'
   Remove-Item -LiteralPath $payload -Force -ErrorAction SilentlyContinue
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
@@ -41,6 +42,7 @@ try {
   )
 
   $uninstaller = Join-Path $customDir 'KuroLauncherUninstaller.exe'
+  $uninstallerCompilerPath = 'build\custom-installer\KuroLauncherUninstaller.exe'
   Invoke-External { & $csc `
     /nologo `
     /target:winexe `
@@ -53,10 +55,11 @@ try {
     /reference:System.Windows.Forms.dll `
     /reference:System.Drawing.dll `
     /reference:Microsoft.CSharp.dll `
+    installer\KuroSetupAssemblyInfo.cs `
     installer\KuroSetupShared.cs `
     installer\KuroUninstaller.cs } 'compile uninstaller'
 
-  $installer = Join-Path $root 'release\KuroLauncher-Setup-0.4.0-x64.exe'
+  $installer = Join-Path $root 'release\KuroLauncher-Setup-0.5.0-x64.exe'
   Invoke-External { & $csc `
     /nologo `
     /target:winexe `
@@ -66,13 +69,14 @@ try {
     /win32manifest:installer\KuroSetup.exe.manifest `
     /out:$installer `
     /resource:logo\KuroLauncher.png,logo.png `
-    /resource:$payload,payload.zip `
-    /resource:$uninstaller,uninstaller.exe `
+    /resource:$payloadCompilerPath,payload.zip `
+    /resource:$uninstallerCompilerPath,uninstaller.exe `
     /reference:System.Windows.Forms.dll `
     /reference:System.Drawing.dll `
     /reference:Microsoft.CSharp.dll `
     /reference:System.IO.Compression.dll `
     /reference:System.IO.Compression.FileSystem.dll `
+    installer\KuroSetupAssemblyInfo.cs `
     installer\KuroSetupShared.cs `
     installer\KuroInstaller.cs } 'compile installer'
 
@@ -89,12 +93,12 @@ try {
   $sha = [Convert]::ToBase64String($hashBytes)
   $date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
   $latest = @(
-    'version: 0.4.0'
+    'version: 0.5.0'
     'files:'
-    '  - url: KuroLauncher-Setup-0.4.0-x64.exe'
+    '  - url: KuroLauncher-Setup-0.5.0-x64.exe'
     ('    sha512: {0}' -f $sha)
     ('    size: {0}' -f $exe.Length)
-    'path: KuroLauncher-Setup-0.4.0-x64.exe'
+    'path: KuroLauncher-Setup-0.5.0-x64.exe'
     ('sha512: {0}' -f $sha)
     ("releaseDate: '{0}'" -f $date)
   )

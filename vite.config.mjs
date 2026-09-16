@@ -11,6 +11,9 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    sourcemap: true
+    sourcemap: true,
+    // skinview3d is loaded only when the Skins tab is opened and is already
+    // isolated from the main renderer bundle by a dynamic import.
+    chunkSizeWarningLimit: 550
   }
 })

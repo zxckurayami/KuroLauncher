@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('launcher', {
   deleteProfile: (profileId) => ipcRenderer.invoke('launcher:deleteProfile', profileId),
   getSettings: () => ipcRenderer.invoke('launcher:getSettings'),
   saveSettings: (settings) => ipcRenderer.invoke('launcher:saveSettings', settings),
+  getSystemMemory: () => ipcRenderer.invoke('launcher:getSystemMemory'),
   getLoaderVersions: (minecraftVersion, loader) => ipcRenderer.invoke('launcher:getLoaderVersions', minecraftVersion, loader),
   getAuthState: () => ipcRenderer.invoke('launcher:getAuthState'),
   loginUser: (email, password) => ipcRenderer.invoke('launcher:loginUser', email, password),

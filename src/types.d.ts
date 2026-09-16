@@ -1,3 +1,5 @@
+import type { LauncherProgress } from './launcher-activity'
+
 export {}
 
 declare global {
@@ -7,15 +9,16 @@ declare global {
       getInstalledVersions: () => Promise<Array<{ id: string; status: string; path: string }>>
       installVersion: (versionId: string) => Promise<boolean>
       deleteInstalledVersion: (versionId: string) => Promise<boolean>
-      onInstallProgress: (listener: (event: any, data: { message: string }) => void) => void
+      onInstallProgress: (listener: (event: any, data: LauncherProgress) => void) => void
       removeInstallProgress: (listener: (event: any, data: { message: string }) => void) => void
-      onLaunchProgress: (listener: (event: any, data: { message: string; progress?: { current: number; total: number }; gameExited?: boolean }) => void) => void
+      onLaunchProgress: (listener: (event: any, data: LauncherProgress) => void) => void
       removeLaunchProgress: (listener: (event: any, data: { message: string }) => void) => void
       getProfiles: () => Promise<any[]>
       saveProfile: (profile: any) => Promise<boolean>
       createCustomModpack: (input: any) => Promise<any>
       getSettings: () => Promise<any>
       saveSettings: (settings: any) => Promise<boolean>
+      getSystemMemory: () => Promise<{ totalBytes: number; availableBytes: number; totalGB: number; availableGB: number; source: string }>
       getLoaderVersions: (minecraftVersion: string, loader: string) => Promise<any[]>
       getAuthState: () => Promise<{ email: string; loggedIn: boolean; access_token?: string; client_token?: string; uuid?: string; name?: string; user_properties?: any; meta?: any }>
       loginUser: (email: string, password: string) => Promise<any>
