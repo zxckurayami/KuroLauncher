@@ -1,6 +1,4 @@
-<p align="center">
-  <img width="256" height="256" alt="KuroLauncher" src="https://raw.githubusercontent.com/zxckurayami/KuroLauncher/main/logo/KuroLauncher.png" />
-</p>
+<img width="256" height="256" alt="KuroLauncher" src="logo/KuroLauncher.png" />
 
 # KuroLauncher
 
