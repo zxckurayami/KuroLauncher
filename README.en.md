@@ -1,10 +1,10 @@
-<p align="center">
-  <img width="256" height="256" alt="KuroLauncher" src="https://raw.githubusercontent.com/zxckurayami/KuroLauncher/main/logo/KuroLauncher.png" />
-</p>
+<img width="256" height="256" alt="KuroLauncher" src="logo/KuroLauncher.png" />
 
 # KuroLauncher
 
-**Current version: 0.5.1** · [Русский](README.md)
+**Current version: 0.5.1** 
+
+[Русский](README.md)
 
 KuroLauncher is a Minecraft launcher for Windows with game profiles, a Modrinth browser, creator modpacks, skins, and a custom installer. It supports Russian and English, light and dark themes, color accents, and two font styles.
 
