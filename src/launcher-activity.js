@@ -39,6 +39,9 @@ export function launcherActivityReducer(state, action) {
         // and must not reopen the progress panel after startup or a crash.
         if (data.stream === 'log')
             return state;
+        if (data.gameExited && data.exitCode === 0 && data.tone !== 'error' && data.phase !== 'error') {
+            return { ...initialLauncherActivity, revision: state.revision + 1 };
+        }
         const tone = data.tone || (data.gameExited && data.exitCode != null
             ? (data.exitCode === 0 ? 'success' : 'error')
             : inferActivityTone(data.message));

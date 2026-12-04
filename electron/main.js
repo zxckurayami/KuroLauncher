@@ -31,6 +31,18 @@ const {
   buildNeoForgeVersionsFromMaven,
   isLegacyForgeClientVersion
 } = require('./loader-utils')
+const {
+  hasOnlineCredentials,
+  getPublicAuthState,
+  resolveMinecraftUsername,
+  buildMinecraftAuthorization,
+  createLocalAuthService
+} = require('./auth-utils')
+const { normalizeOfflineLanMode, shouldEnableOfflineLan, validateMappingsMetadata, verifyMappingsDownload,
+  prepareOfflineLanAgent, getOfflineLanLogLines } = require('./offline-lan-utils')
+const { findLatestLaunchLog, readCrashNotifications, clearGameLogs, detectFatalLaunchOutput,
+  isCrashExit, summarizeCrashReport } = require('./launch-log-utils')
+const { isSkinLoaderFile, getSkinIntegrationSkipReason, removeProfileSkin } = require('./skin-management-utils')
 const execFileAsync = promisify(execFile)
 
 // Paths will be initialized when app is ready
@@ -43,6 +55,7 @@ const defaultLauncherSettings = {
   ram: 'auto',
   accent: 'red',
   fullscreen: false,
+  offlineLanCompatibility: 'auto',
   kuroBoost: true,
   kuroBoostPreset: 'ai',
   profileName: '',
@@ -147,7 +160,8 @@ ipcMain.handle('launcher:saveSkin', async (event, profileId, base64Data, options
           }
         }, {
           minecraftUsername: options?.username,
-          installMod: true
+          installMod: true,
+          explicitSave: true
         })
       }
     } catch (integrationError) {
@@ -162,6 +176,29 @@ ipcMain.handle('launcher:saveSkin', async (event, profileId, base64Data, options
   } catch (e) {
     console.error('Failed to save skin:', e && e.message)
     return { ok: false, error: e && e.message }
+  }
+})
+
+ipcMain.handle('launcher:deleteSkin', async (_event, profileId) => {
+  try {
+    if (minecraftProcessActive) return { ok: false, error: 'game_running' }
+    const profile = (await getProfiles()).find(item => item.id === profileId)
+    if (!profile) return { ok: false, error: 'profile_not_found' }
+    const gameDirectory = getProfileGameDirectory(profile)
+    const result = await removeProfileSkin({
+      profileId, gameDirectory,
+      skinFile: path.join(userData, 'skins', getProfileSkinFileName(profileId)),
+      removeFile: filename => shell.trashItem(filename),
+      onDisabled: async () => {
+        const updated = { ...profile }
+        delete updated.skin
+        await saveProfile(updated)
+      }
+    })
+    return { ok: true, ...result }
+  } catch (error) {
+    console.warn('Failed to delete profile skin:', error.message)
+    return { ok: false, error: 'delete_failed' }
   }
 })
 
@@ -203,6 +240,64 @@ ipcMain.handle('launcher:openGameFolder', async () => {
     console.error('Failed to open game folder:', e && e.message)
     return { ok: false, error: e && e.message, path: minecraftPath }
   }
+})
+
+ipcMain.handle('launcher:openProfileFolder', async (_event, profileId) => {
+  try {
+    const profile = (await getProfiles()).find(item => item.id === profileId)
+    if (!profile) return { ok: false, error: 'profile_not_found' }
+    const directory = getProfileGameDirectory(profile)
+    await fs.mkdir(directory, { recursive: true })
+    const error = await shell.openPath(directory)
+    return error ? { ok: false, error } : { ok: true }
+  } catch (error) {
+    console.warn('Failed to open profile folder:', error.message)
+    return { ok: false, error: 'open_failed' }
+  }
+})
+
+async function getLaunchGameDirectories() {
+  const directories = new Set([minecraftPath])
+  for (const profile of await getProfiles()) {
+    try { directories.add(getProfileGameDirectory(profile)) } catch {}
+  }
+  // Include installed packs even if their launcher profile was removed.
+  try {
+    for (const entry of await fs.readdir(modpacksPath, { withFileTypes: true })) {
+      if (entry.isDirectory()) directories.add(path.join(modpacksPath, entry.name))
+    }
+  } catch (error) { if (error.code !== 'ENOENT') throw error }
+  return [...directories]
+}
+
+async function getLaunchLogCandidates() {
+  return (await getLaunchGameDirectories()).map(getKuroLaunchLogPath)
+}
+
+ipcMain.handle('launcher:getRecentLogs', async () => {
+  const auth = await readJson(authPath, {})
+  const secrets = [auth?.access_token, auth?.client_token, auth?.refresh_token, auth?.password, auth?.meta?.clientId]
+    .filter(value => typeof value === 'string' && value.length > 4)
+  return readCrashNotifications(await getLaunchGameDirectories(), value => {
+    let text = redactLaunchLogText(value, auth)
+    for (const secret of secrets) text = text.split(secret).join('<redacted>')
+    return text.replace(/("(?:refresh_token|password|passwordHash)"\s*:\s*")[^"]*(")/gi, '$1<redacted>$2')
+      .replace(/(\bBearer\s+)\S+/gi, '$1<redacted>')
+  })
+})
+
+ipcMain.handle('launcher:openLatestLog', async () => {
+  try {
+    const latest = await findLatestLaunchLog(await getLaunchLogCandidates())
+    if (!latest) return { ok: false, error: 'log_not_found' }
+    const error = await shell.openPath(latest.path)
+    return error ? { ok: false, error } : { ok: true }
+  } catch { return { ok: false, error: 'open_failed' } }
+})
+
+ipcMain.handle('launcher:clearLogs', async () => {
+  try { return await clearGameLogs(await getLaunchGameDirectories()) }
+  catch { return { ok: false, deletedFiles: 0, truncatedFiles: 0, failedFiles: 1 } }
 })
 
 // Simple local HTTP server to serve saved skins from userData/skins
@@ -270,45 +365,6 @@ async function readJson(filePath, fallback) {
   }
 }
 
-async function summarizeLatestCrashReport(gameDirectory) {
-  try {
-    const crashDir = path.join(gameDirectory, 'crash-reports')
-    if (!fsSync.existsSync(crashDir)) return null
-
-    const reports = await fs.readdir(crashDir, { withFileTypes: true })
-    const latest = reports
-      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.txt'))
-      .map((entry) => {
-        const fullPath = path.join(crashDir, entry.name)
-        const stat = fsSync.statSync(fullPath)
-        return { fullPath, mtimeMs: stat.mtimeMs || 0 }
-      })
-      .sort((a, b) => b.mtimeMs - a.mtimeMs)[0]
-
-    if (!latest) return null
-
-    const content = await fs.readFile(latest.fullPath, 'utf-8')
-    const lines = content.split(/\r?\n/)
-    const descriptionLine = lines.find((line) => line.startsWith('Description:'))
-    const exceptionLine = lines.find((line) => /^\w[\w.$]+(?:Exception|Error):/.test(line.trim()))
-    const causedByLine = lines.find((line) => line.trim().startsWith('Caused by:'))
-
-    const details = [
-      descriptionLine ? descriptionLine.replace(/^Description:\s*/, '').trim() : '',
-      causedByLine ? causedByLine.trim() : '',
-      exceptionLine ? exceptionLine.trim() : ''
-    ].filter(Boolean)
-
-    return {
-      path: latest.fullPath,
-      message: details.length > 0 ? [...new Set(details)].join(' | ') : path.basename(latest.fullPath)
-    }
-  } catch (error) {
-    console.warn('Failed to summarize crash report:', error && error.message)
-    return null
-  }
-}
-
 function getKuroLaunchLogPath(gameDirectory) {
   return path.join(gameDirectory, 'logs', 'kuro-launcher.log')
 }
@@ -354,7 +410,9 @@ async function beginLaunchLog(gameDirectory, metadata = {}, authorization = null
 
 function appendLaunchLog(logPath, stream, message, authorization = null) {
   if (!logPath) return
-  const text = redactLaunchLogText(message, authorization)
+  // Notification JSON has already been redacted field-by-field. Re-running
+  // command-line regexes over serialized JSON could consume its closing quotes.
+  const text = stream === 'notification' ? String(message ?? '') : redactLaunchLogText(message, authorization)
   const lines = text.split(/\r?\n/)
     .map((line) => line.trimEnd())
     .filter((line) => line.length > 0)
@@ -523,11 +581,7 @@ function isCustomSkinLoaderJarName(fileName) {
 async function resolveMinecraftUsernameForProfile(profile, explicitUsername = '') {
   const launcherSettings = await getSettings().catch(() => defaultLauncherSettings)
   const authState = await readJson(authPath, {})
-  return normalizeMinecraftUsername(explicitUsername)
-    || normalizeMinecraftUsername(launcherSettings.profileName)
-    || normalizeMinecraftUsername(authState.name)
-    || normalizeMinecraftUsername(profile?.username)
-    || 'KuroPlayer'
+  return resolveMinecraftUsername({ auth: authState, settings: launcherSettings, profile, explicitUsername })
 }
 
 async function writeCustomSkinLoaderConfig(profile) {
@@ -585,11 +639,15 @@ async function mergeCustomSkinLoaderMarker(profile, patch = {}) {
   }
 
   if (patch.profileSkin) {
+    const previous = existing.profileSkins?.[profile.id]
+    const localSkins = [...new Set([previous?.localSkin, ...(Array.isArray(previous?.localSkins) ? previous.localSkins : []), patch.profileSkin.localSkin].filter(Boolean))]
     next.profileSkins = {
       ...(existing.profileSkins || {}),
-      [profile.id]: patch.profileSkin
+      [profile.id]: { ...patch.profileSkin, localSkins }
     }
   }
+
+  if (typeof patch.disabled === 'boolean') next.disabled = patch.disabled
 
   if (patch.customSkinLoader) {
     next.customSkinLoader = patch.customSkinLoader
@@ -674,6 +732,10 @@ async function ensureCustomSkinLoaderMod(profile) {
 
   const existingJar = await findActiveCustomSkinLoaderJar(modsDir)
   if (existingJar) {
+    await mergeCustomSkinLoaderMarker(profile, { customSkinLoader: {
+      managedBy: 'external', projectId: CUSTOM_SKIN_LOADER_PROJECT_ID,
+      fileName: path.basename(existingJar), gameVersion: profile.versionId, loader: profile.loader
+    } })
     return {
       ok: true,
       existing: true,
@@ -720,11 +782,34 @@ async function ensureCustomSkinLoaderMod(profile) {
 async function prepareCustomSkinLoaderForProfile(profile, options = {}) {
   if (!profile?.id) return { ok: true, skipped: true, reason: 'no_profile' }
 
+  const marker = await readJson(getCustomSkinLoaderMarkerPath(profile), {})
+  const managedName = marker.customSkinLoader?.fileName
+  let trackedModPresent = false
+  try {
+    if (typeof managedName === 'string' && !/[\\/]/.test(managedName)) {
+      trackedModPresent = fsSync.lstatSync(path.join(getProfileModsDirectory(profile), managedName)).isFile()
+    }
+  } catch {}
+  const entries = await fs.readdir(getProfileModsDirectory(profile), { withFileTypes: true }).catch(error => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  const activeModPresent = entries.some(entry => entry.isFile() && isSkinLoaderFile(entry.name) && !entry.name.toLowerCase().endsWith('.disabled'))
+  const reason = getSkinIntegrationSkipReason({ marker, managedModPresent: trackedModPresent || activeModPresent,
+    hasDisabledMod: !activeModPresent && entries.some(entry => entry.isFile() && isSkinLoaderFile(entry.name) && entry.name.toLowerCase().endsWith('.disabled')),
+    explicitSave: options.explicitSave === true })
+  if (reason) {
+    if (marker.disabled !== true) await mergeCustomSkinLoaderMarker(profile, { disabled: true })
+    return { ok: true, skipped: true, reason }
+  }
+
   const minecraftUsername = await resolveMinecraftUsernameForProfile(profile, options.minecraftUsername)
   const localSkinPath = await copySkinToCustomSkinLoader(profile, minecraftUsername)
   if (!localSkinPath) {
     return { ok: true, skipped: true, reason: 'no_local_skin' }
   }
+
+  if (options.explicitSave === true) await mergeCustomSkinLoaderMarker(profile, { disabled: false })
 
   const configPath = await writeCustomSkinLoaderConfig(profile)
   await mergeCustomSkinLoaderMarker(profile, {
@@ -2939,10 +3024,6 @@ async function deleteInstalledVersion(versionId) {
   }
 }
 
-function makeHash(password) {
-  return crypto.createHash('sha256').update(password).digest('hex')
-}
-
 async function downloadVersion(versionId, event) {
   const manifest = await axios.get('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json')
   const entry = manifest.data.versions.find((item) => item.id === versionId)
@@ -3208,16 +3289,13 @@ async function deleteProfile(profileId) {
 
 async function getSettings() {
   const storedSettings = await readJson(settingsPath, defaultLauncherSettings)
-  return { ...defaultLauncherSettings, ...(storedSettings || {}) }
+  return { ...defaultLauncherSettings, ...(storedSettings || {}),
+    offlineLanCompatibility: normalizeOfflineLanMode(storedSettings?.offlineLanCompatibility) }
 }
 
 async function saveSettings(settings) {
-  await fs.writeFile(settingsPath, JSON.stringify({ ...defaultLauncherSettings, ...(settings || {}) }, null, 2), 'utf-8')
-}
-
-function normalizeMinecraftUsername(value) {
-  const name = String(value || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16)
-  return name.length >= 3 ? name : ''
+  await fs.writeFile(settingsPath, JSON.stringify({ ...defaultLauncherSettings, ...(settings || {}),
+    offlineLanCompatibility: normalizeOfflineLanMode(settings?.offlineLanCompatibility) }, null, 2), 'utf-8')
 }
 
 function clampNumber(value, min, max) {
@@ -3526,17 +3604,7 @@ async function writeKuroBoostPlan(gameDirectory, plan) {
 }
 
 async function getAuthState() {
-  const auth = await readJson(authPath, {})
-  if (auth.email && auth.loggedIn) {
-    return auth
-  }
-  return { email: '', loggedIn: false }
-}
-
-function normalizeUserProperties(value) {
-  if (typeof value === 'string') return value
-  if (typeof value === 'object' && value !== null) return JSON.stringify(value)
-  return '{}'
+  return getPublicAuthState(await readJson(authPath, {}))
 }
 
 async function refreshStoredAuth(authState) {
@@ -3558,44 +3626,10 @@ async function refreshStoredAuth(authState) {
   }
 }
 
-async function loginUser(email, password) {
-  const auth = await readJson(authPath, {})
-
-  // Try local stored auth first.
-  if (auth.email === email && auth.password === makeHash(password)) {
-    const result = { ...auth, loggedIn: true }
-    await fs.writeFile(authPath, JSON.stringify(result, null, 2), 'utf-8')
-    return { email, loggedIn: true, message: 'Вход выполнен' }
-  }
-
-  // Try authenticating with Mojang using the launcher authenticator.
-  try {
-    const user = await Authenticator.getAuth(email, password)
-    const result = {
-      ...user,
-      email,
-      password: makeHash(password),
-      loggedIn: true
-    }
-    await fs.writeFile(authPath, JSON.stringify(result, null, 2), 'utf-8')
-    return { email, loggedIn: true, message: 'Вход выполнен онлайн' }
-  } catch (error) {
-    console.error('Online auth failed:', error)
-  }
-
-  return { email: '', loggedIn: false, message: 'Неверный email или пароль' }
-}
-
-async function registerUser(email, password) {
-  const auth = await readJson(authPath, {})
-  if (auth.email) {
-    return { email: '', loggedIn: false, message: 'Пользователь уже зарегистрирован' }
-  }
-  const hashed = makeHash(password)
-  const result = { email, password: hashed, loggedIn: true }
-  await fs.writeFile(authPath, JSON.stringify(result, null, 2), 'utf-8')
-  return { email, loggedIn: true, message: 'Регистрация прошла успешно' }
-}
+const localAuthService = createLocalAuthService({
+  readAuth: () => readJson(authPath, {}),
+  writeAuth: (auth) => fs.writeFile(authPath, JSON.stringify(auth, null, 2), 'utf-8')
+})
 
 function isExecutable(pathToFile) {
   try {
@@ -4059,16 +4093,11 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     }
   }
   let authState = await readJson(authPath, {})
+  const accountBeforeValidation = { ...authState }
 
-  const profileName = normalizeMinecraftUsername(launcherProfileNameOverride)
-    || normalizeMinecraftUsername(launcherSettings.profileName)
-    || normalizeMinecraftUsername(authState.name)
-    || normalizeMinecraftUsername(profile.username)
-    || 'KuroPlayer'
-  let authorization = null
-  let isOfflineFallback = false
-
-  if (authState.access_token && authState.client_token) {
+  // Microsoft Minecraft access tokens are not legacy Yggdrasil tokens. Pass
+  // genuine MSA credentials through to Minecraft's standard session service.
+  if (hasOnlineCredentials(authState) && authState.provider !== 'microsoft' && authState.meta?.type !== 'msa') {
     try {
       await Authenticator.validate(authState.access_token, authState.client_token)
     } catch {
@@ -4082,45 +4111,10 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
     }
   }
 
-  const isOnlineProfile = authState.access_token && authState.client_token
-  if (isOnlineProfile) {
-    authorization = {
-      username: profileName,
-      name: profileName,
-      uuid: profile.uuid || authState.uuid || '00000000-0000-0000-0000-000000000000',
-      access_token: authState.access_token,
-      client_token: authState.client_token,
-      user_properties: normalizeUserProperties(authState.user_properties),
-      meta: {
-        ...(authState.meta || { type: 'mojang' }),
-        demo: false
-      }
-    }
-  } else {
-    // No valid online auth present — fall back to an offline session so the
-    // user can still launch the game without signing in. This preserves the
-    // previous behavior where offline launches are allowed implicitly.
-    const makeOfflineUUID = (name) => {
-      const h = crypto.createHash('md5').update('OfflinePlayer:' + (name || '')).digest('hex')
-      return `${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20,32)}`
-    }
-
-    const offlineUuid = profile.uuid || authState.uuid || makeOfflineUUID(profileName)
-    authorization = {
-      username: profileName,
-      name: profileName,
-      uuid: offlineUuid,
-      access_token: '0',
-      client_token: '0',
-      user_properties: normalizeUserProperties(authState.user_properties),
-      meta: {
-        ...(authState.meta || { type: 'mojang' }),
-        demo: false,
-        offline: true
-      }
-    }
-    isOfflineFallback = true
-  }
+  const authorization = buildMinecraftAuthorization({
+    auth: authState, settings: launcherSettings, profile, explicitUsername: launcherProfileNameOverride
+  })
+  const profileName = authorization.name
 
   // If user provided a custom skin for this profile, attach it to the session
   try {
@@ -5056,7 +5050,37 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       phase: 'preparing'
     })
   }
+  let offlineLanEnabled = shouldEnableOfflineLan({ mode: launcherSettings.offlineLanCompatibility,
+    auth: accountBeforeValidation, authorization, loader: profile.loader })
+  let offlineLanReason = ''
+  if (offlineLanEnabled) {
+    try {
+      const baseMetadata = baseVersionJsonPath ? await readJson(baseVersionJsonPath, {}) : {}
+      const mappingsDownload = baseMetadata.downloads?.client_mappings
+      if (!mappingsDownload) throw new Error('Official client mappings unavailable for this Minecraft version')
+      validateMappingsMetadata(mappingsDownload)
+      const mappingCache = path.join(userData, 'offline-lan', `${mappingsDownload.sha1}.txt`)
+      let bytes = await fs.readFile(mappingCache).catch(() => null)
+      let mappings
+      try { mappings = verifyMappingsDownload(bytes || Buffer.alloc(0), mappingsDownload) } catch {
+        const response = await axios.get(mappingsDownload.url, { responseType: 'arraybuffer', timeout: 30000, maxContentLength: 32 * 1024 * 1024, maxRedirects: 0 })
+        bytes = Buffer.from(response.data)
+        mappings = verifyMappingsDownload(bytes, mappingsDownload)
+        await fs.mkdir(path.dirname(mappingCache), { recursive: true })
+        await fs.writeFile(mappingCache, bytes)
+      }
+      options.customArgs.push(await prepareOfflineLanAgent({ directory: path.join(userData, 'offline-lan', 'agents'), mappings }))
+    } catch (error) {
+      offlineLanEnabled = false
+      offlineLanReason = `Compatibility module not loaded: ${error.message}`
+      console.warn('[LAN]', offlineLanReason)
+      if (launcherSettings.offlineLanCompatibility === 'enabled') throw new Error(offlineLanReason)
+    }
+  }
+  const launchStartedAt = Date.now()
+  const launchId = crypto.randomUUID()
   const launchLogPath = await beginLaunchLog(gameDirectoryForLaunch, {
+    launchId,
     profile: {
       id: profile.id,
       name: profile.name,
@@ -5087,11 +5111,29 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       warnings: kuroBoostPlan.warnings
     } : { enabled: false }
   }, authorization)
+  for (const line of getOfflineLanLogLines({ enabled: offlineLanEnabled, loader: profile.loader,
+    minecraft: profile.versionId, reason: offlineLanReason })) {
+    appendLaunchLog(launchLogPath, 'launcher', line, authorization)
+  }
   if (launchLogPath) {
     broadcastLaunchProgress({ message: `Лог запуска: ${launchLogPath}`, stream: 'log', phase: 'preparing' })
   }
 
   let launcherFailureDetail = ''
+  let terminalLaunchEventSent = false
+  let outputTail = ''
+  let hasFatalOutput = false
+  const observeOutput = text => {
+    const combined = outputTail + text
+    hasFatalOutput ||= detectFatalLaunchOutput(combined)
+    outputTail = combined.slice(-8192)
+  }
+  const recordCrashNotification = (message, exitCode = null) => {
+    const entry = JSON.stringify({ id: launchId, message: redactLaunchLogText(message, authorization).replace(/\s+/g, ' ').slice(0, 1200),
+      profileName: profile.name || profile.versionId, version: profile.versionId, exitCode })
+    appendLaunchLog(launchLogPath, 'notification', entry, authorization)
+    if (launchLogPath) appendLaunchLog(path.join(gameDirectoryForLaunch, 'logs', 'kuro-notifications.log'), 'notification', entry, authorization)
+  }
   launcher.on('arguments', (args) => {
     const list = Array.isArray(args) ? args : [args]
     appendLaunchLog(launchLogPath, 'arguments', list.join(' '), authorization)
@@ -5099,6 +5141,7 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
 
   launcher.on('debug', (data) => {
     const text = data.toString()
+    observeOutput(text)
     appendLaunchLog(launchLogPath, 'debug', text, authorization)
     const failurePrefix = '[MCLC]: Failed to start due to '
     if (text.includes(failurePrefix)) {
@@ -5143,6 +5186,7 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
 
   launcher.on('data', (data) => {
     const text = data.toString()
+    observeOutput(text)
     appendLaunchLog(launchLogPath, 'minecraft', text, authorization)
     if (verboseLaunchLogging) console.log('Launcher data:', text)
     broadcastLaunchProgress({ message: text, stream: 'log', phase: 'preparing' })
@@ -5187,7 +5231,6 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       throw new Error(launcherFailureDetail || 'Не удалось запустить Minecraft. Проверьте Java и версию.')
     }
     minecraftProcessActive = true
-    let terminalLaunchEventSent = false
 
     broadcastLaunchProgress({
       message: 'Окно Minecraft открыто. Передаю управление игре...',
@@ -5205,13 +5248,15 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
 
     child.on('error', (error) => {
       minecraftProcessActive = false
+      if (terminalLaunchEventSent) return
       terminalLaunchEventSent = true
       appendLaunchLog(launchLogPath, 'error', `Child process error: ${error.message}`, authorization)
       console.error('Launch error', error)
+      recordCrashNotification(`Ошибка запуска: ${error.message}`)
       broadcastLaunchProgress({ message: `Ошибка запуска: ${error.message}`, tone: 'error', phase: 'error', gameExited: true })
     })
 
-    child.on('close', async (code) => {
+    child.on('close', async (code, signal) => {
       minecraftProcessActive = false
       appendLaunchLog(launchLogPath, 'close', `Minecraft process closed with code ${code}`, authorization)
       if (verboseLaunchLogging) console.log('Minecraft closed with code:', code)
@@ -5227,8 +5272,9 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
       terminalLaunchEventSent = true
 
       const gameDirectory = gameDirectoryForLaunch
-      const crashSummary = code === 0 ? null : await summarizeLatestCrashReport(gameDirectory)
-      const launchSummary = code === 0 || crashSummary ? null : await summarizeLatestKuroLaunchLog(gameDirectory)
+      const crashSummary = await summarizeCrashReport(gameDirectory, launchStartedAt)
+      const crashed = isCrashExit({ code, signal, crashSummary, hasFatalOutput })
+      const launchSummary = !crashed || crashSummary ? null : await summarizeLatestKuroLaunchLog(gameDirectory)
       const failureSummary = crashSummary || launchSummary
       if (crashSummary) {
         console.warn('Latest Minecraft crash report:', crashSummary.path, crashSummary.message)
@@ -5236,16 +5282,16 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
         console.warn('Latest KuroLauncher launch log:', launchSummary.path, launchSummary.message)
       }
 
-      const exitMessage = code === 0
-        ? 'Игра завершена успешно'
-        : failureSummary?.message
-          ? `Игра завершена с кодом ${code}: ${failureSummary.message}`
-          : `Игра завершена с кодом ${code}`
+      const exitReason = signal ? `сигнал ${signal}` : `код ${code}`
+      const exitMessage = !crashed ? 'Готово'
+        : failureSummary?.message ? `Minecraft завершился с ошибкой (${exitReason}): ${failureSummary.message}`
+          : `Minecraft завершился с ошибкой (${exitReason})`
+      if (crashed) recordCrashNotification(exitMessage, code)
 
       broadcastLaunchProgress({
         message: exitMessage, gameExited: true, exitCode: code,
-        tone: code === 0 ? 'success' : 'error',
-        phase: code === 0 ? 'closed' : 'error'
+        tone: crashed ? 'error' : 'info',
+        phase: crashed ? 'error' : 'closed'
       })
     })
 
@@ -5260,7 +5306,11 @@ async function launchGame(profile, event, launcherProfileNameOverride = '') {
         mainWindow.focus()
       } catch {}
     }
-    broadcastLaunchProgress({ message: `Не удалось запустить Minecraft: ${launchError.message}`, tone: 'error', phase: 'error', gameExited: true })
+    if (!terminalLaunchEventSent) {
+      terminalLaunchEventSent = true
+      recordCrashNotification(`Не удалось запустить Minecraft: ${launchError.message}`)
+      broadcastLaunchProgress({ message: `Не удалось запустить Minecraft: ${launchError.message}`, tone: 'error', phase: 'error', gameExited: true })
+    }
     throw new Error(`Не удалось запустить Minecraft: ${launchError.message}`)
   }
 }
@@ -5274,6 +5324,7 @@ async function createWindow() {
     minWidth: 1100,
     minHeight: 720,
     show: false,
+    icon: app.isPackaged ? path.join(process.resourcesPath, 'KuroLauncher.ico') : path.join(__dirname, '../logo/KuroLauncher.ico'),
     backgroundColor: '#080808',
     frame: false,
     autoHideMenuBar: true,
@@ -5505,16 +5556,15 @@ ipcMain.handle('launcher:getAuthState', async () => {
 })
 
 ipcMain.handle('launcher:loginUser', async (event, email, password) => {
-  return await loginUser(email, password)
+  return await localAuthService.login(email, password)
 })
 
 ipcMain.handle('launcher:registerUser', async (event, email, password) => {
-  return await registerUser(email, password)
+  return await localAuthService.register(email, password)
 })
 
 ipcMain.handle('launcher:logoutUser', async () => {
-  await fs.writeFile(authPath, JSON.stringify({ email: '', loggedIn: false }, null, 2), 'utf-8')
-  return true
+  return await localAuthService.logout()
 })
 
 ipcMain.handle('launcher:launchProfile', async (event, profileId, launcherProfileName) => {

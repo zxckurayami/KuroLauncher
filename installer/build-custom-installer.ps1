@@ -1,6 +1,8 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
+$version = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+$artifactName = "KuroLauncher-Setup-$version-x64.exe"
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
 if (-not (Test-Path $csc)) {
@@ -59,7 +61,7 @@ try {
     installer\KuroSetupShared.cs `
     installer\KuroUninstaller.cs } 'compile uninstaller'
 
-  $installer = Join-Path $root 'release\KuroLauncher-Setup-0.5.0-x64.exe'
+  $installer = Join-Path (Join-Path $root 'release') $artifactName
   Invoke-External { & $csc `
     /nologo `
     /target:winexe `
@@ -93,12 +95,12 @@ try {
   $sha = [Convert]::ToBase64String($hashBytes)
   $date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
   $latest = @(
-    'version: 0.5.0'
+    ('version: {0}' -f $version)
     'files:'
-    '  - url: KuroLauncher-Setup-0.5.0-x64.exe'
+    ('  - url: {0}' -f $artifactName)
     ('    sha512: {0}' -f $sha)
     ('    size: {0}' -f $exe.Length)
-    'path: KuroLauncher-Setup-0.5.0-x64.exe'
+    ('path: {0}' -f $artifactName)
     ('sha512: {0}' -f $sha)
     ("releaseDate: '{0}'" -f $date)
   )

@@ -1,7 +1,7 @@
 !include "LogicLib.nsh"
 !include "nsDialogs.nsh"
 
-!define KURO_VERSION "0.5.0"
+!define KURO_VERSION "0.5.1"
 !define KURO_BG 0x101014
 !define KURO_PANEL 0x17171C
 !define KURO_PANEL_SOFT 0x221417
@@ -105,7 +105,7 @@ Function KuroWelcomePageCreate
   Pop $1
   SetCtlColors $1 ${KURO_TEXT} ${KURO_PANEL}
 
-  ${NSD_CreateLabel} 12u 100u 276u 10u "0.5.0  •  центр модпака  •  поиск дополнений  •  RU/EN"
+  ${NSD_CreateLabel} 12u 100u 276u 10u "0.5.1  •  новый логотип  •  уведомления  •  RU/EN"
   Pop $1
   SetCtlColors $1 ${KURO_TEXT} ${KURO_PANEL}
   SendMessage $1 ${WM_SETFONT} $KuroStrongFont 0

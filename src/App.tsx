@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useLauncherActivity } from './useLauncherActivity'
 import type { LauncherProgress } from './launcher-activity'
@@ -13,7 +13,7 @@ const nevercraftAuthorCardArtwork = new URL('./assets/nevercraft-author-card.png
 const newsUpdateArtwork = new URL('./assets/news-update.png', import.meta.url).href
 const newsReleaseArtwork = new URL('./assets/news-release.png', import.meta.url).href
 const newsBoostArtwork = new URL('./assets/news-boost.png', import.meta.url).href
-const APP_VERSION = '0.5.0'
+const APP_VERSION = '0.5.1'
 
 type LauncherLanguage = 'ru' | 'en'
 type LauncherFontStyle = 'classic' | 'minecraft'
@@ -55,6 +55,7 @@ type Settings = {
   ram: string
   accent?: 'red' | 'pink' | 'violet' | 'white'
   fullscreen: boolean
+  offlineLanCompatibility?: 'auto' | 'enabled' | 'disabled'
   kuroBoost?: boolean
   kuroBoostPreset?: 'ai'
   profileName?: string
@@ -89,6 +90,9 @@ type IconName =
   | 'folder'
   | 'shirt'
   | 'search'
+  | 'bell'
+  | 'alert'
+  | 'trash'
   | 'user'
   | 'friends'
   | 'shield'
@@ -365,6 +369,25 @@ function Icon({ name, className = '' }: { name: IconName; className?: string }) 
       return (
         <svg {...common}>
           <path d="M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM16.5 16.5 21 21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      )
+    case 'alert':
+      return (
+        <svg {...common}>
+          <path d="M10.3 4.9 3.1 17.4A2 2 0 0 0 4.8 20h14.4a2 2 0 0 0 1.7-2.6L13.7 4.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M12 9v4.5M12 16.5v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      )
+    case 'bell':
+      return (
+        <svg {...common}>
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'trash':
+      return (
+        <svg {...common}>
+          <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )
     case 'user':
@@ -769,6 +792,16 @@ const uiTranslations: Record<string, string> = {
   'Моды': 'Mods',
   'Авторские проекты': 'Author Projects',
   'Скины': 'Skins',
+  'Выберите профиль': 'Select a profile',
+  'В игре: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla — только предпросмотр.': 'In-game: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla: preview only.',
+  'Удалить скин': 'Delete skin',
+  'Отмена': 'Cancel',
+  'Удаление...': 'Deleting...',
+  'Скин и мод удалены. Автоустановка CustomSkinLoader отключена.': 'Skin and mod removed. CustomSkinLoader auto-installation is disabled.',
+  'Закройте Minecraft перед удалением скина.': 'Close Minecraft before deleting the skin.',
+  'Не удалось удалить скин. Закройте Minecraft и попробуйте снова.': 'Could not delete the skin. Close Minecraft and try again.',
+  'Удалить скин и CustomSkinLoader из папки этого профиля? Мод больше не будет устанавливаться автоматически.': 'Delete the skin and CustomSkinLoader from this profile folder? The mod will no longer be installed automatically.',
+  'Другие профили с этой же папкой игры тоже останутся без мода.': 'Other profiles using the same game folder will also lose the mod.',
   'Настройки': 'Settings',
   'Telegram: обновления': 'Telegram: updates',
   'Личный проект zxckurayami': 'Personal project by zxckurayami',
@@ -827,17 +860,17 @@ const uiTranslations: Record<string, string> = {
   'Сохранить профиль': 'Save profile',
   'Выйти к созданию': 'Back to creation',
   'Авто (рекомендуется)': 'Auto (recommended)',
-  'KuroLauncher 0.5.0 вышел': 'KuroLauncher 0.5.0 is out',
-  '16 сентября 2026 г.': 'September 16, 2026',
+  'KuroLauncher 0.5.1 вышел': 'KuroLauncher 0.5.1 is out',
+  '4 декабря 2026 г.': 'December 4, 2026',
   'Поиск Modrinth...': 'Searching Modrinth...',
   'Обновление': 'Update',
   'Сборки': 'Projects',
-  'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.': '0.5.0 adds Modpack Center, installed add-on search, and fixes CurseForge modpack installation.',
-  'Менеджер дополнений стал удобнее': 'Add-on management is easier now',
-  'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.': 'Search downloaded mods, resource packs, and shaders inside the selected pack, plus jump straight to installing new add-ons.',
-  'Интерфейс стал ровнее': 'The interface feels cleaner',
+  'Новый логотип в стиле iOS, единые чёткие иконки в Windows и лаунчере, обновлённый установщик и английский README.': 'A new iOS-style logo, consistent sharp icons across Windows and the launcher, an updated installer, and an English README.',
+  'Уведомления о вылетах': 'Crash notifications',
+  'Один вылет — одна запись. Плавные анимации, непрозрачное окно в цветах темы, открытие последнего лога и полная очистка истории.': 'One crash, one entry. Smooth animations, an opaque themed panel, quick access to the latest log, and full history cleanup.',
+  'Скины и профили под контролем': 'Manage your skins and profiles',
   'Интерфейс': 'Interface',
-  'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.': 'Glow, themes, accents, the logo, and workshop blocks were aligned so the launcher feels steadier across fonts and themes.',
+  'Удаление скина убирает CustomSkinLoader без повторной установки. Исправлены ник и UUID локального аккаунта, выровнены настройки и добавлено открытие папки профиля.': 'Removing a skin also removes CustomSkinLoader without reinstalling it. Local usernames and UUIDs are fixed, settings are aligned, and profile folders are one click away.',
   'Готово': 'Ready',
   'Выберите модпак': 'Select modpack',
   'Загрузка релиза': 'Loading release',
@@ -1069,6 +1102,23 @@ const uiTranslations: Record<string, string> = {
   'Память (RAM)': 'Memory (RAM)',
   'RAM системы': 'System RAM',
   'Файлы игры': 'Game files',
+  'Файлы профиля': 'Profile files',
+  'Открыть папку профиля': 'Open profile folder',
+  'Папка профиля открыта': 'Profile folder opened',
+  'Не удалось открыть папку профиля': 'Could not open profile folder',
+  'Уведомления': 'Notifications',
+  'Последние логи': 'Recent logs',
+  'Последние ошибки': 'Recent errors',
+  'Уведомлений пока нет': 'No notifications yet',
+  'Minecraft завершился с ошибкой': 'Minecraft exited with an error',
+  'Логов пока нет': 'No logs yet',
+  'Открыть последний лог': 'Open latest log',
+  'Удалить логи': 'Delete logs',
+  'Не удалось удалить все логи. Закройте Minecraft и повторите попытку.': 'Could not delete all logs. Close Minecraft and try again.',
+  'Закрыть уведомления': 'Close notifications',
+  'Не удалось загрузить логи': 'Could not load logs',
+  'Не удалось открыть последний лог': 'Could not open the latest log',
+  'Открытие...': 'Opening...',
   'Папка Minecraft с версиями, модами, ресурсами и логами.': 'Minecraft folder with versions, mods, resources, and logs.',
   'Открыть папку игры': 'Open game folder',
   'Папка игры открыта': 'Game folder opened',
@@ -1082,6 +1132,8 @@ const uiTranslations: Record<string, string> = {
   'Зарегистрироваться': 'Create account',
   'Локальная авторизация хранится безопасно в хранилище KuroLauncher.': 'Local authorization is stored safely in KuroLauncher storage.',
   'Профиль лаунчера': 'Launcher profile',
+  'Java: общая': 'Java: shared',
+  'Java: своя': 'Java: custom',
   'Имя, статус и аватар для интерфейса KuroLauncher.': 'Name, status, and avatar for the KuroLauncher interface.',
   'Аккаунт': 'Account',
   'Локальный': 'Local',
@@ -1202,7 +1254,7 @@ function translateLauncherDom(root: HTMLElement, language: LauncherLanguage) {
   while (walker.nextNode()) {
     const node = walker.currentNode as Text
     const parent = node.parentElement
-    if (!parent || ['SCRIPT', 'STYLE', 'TEXTAREA'].includes(parent.tagName)) continue
+    if (!parent || ['SCRIPT', 'STYLE', 'TEXTAREA'].includes(parent.tagName) || parent.closest('[data-no-translate]')) continue
     textNodes.push(node)
   }
 
@@ -1417,7 +1469,7 @@ function AuthorVersionDropdown({
 }
 
 // Profile Form Component
-function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loaderVersionLoading, ramOptions, resetTrigger, onLoaderVersionChange, showAlert, initialProfile, mode = 'create', submitLabel, onCancel }: {
+function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loaderVersionLoading, ramOptions, resetTrigger, onLoaderVersionChange, showAlert, initialProfile, mode = 'create', submitLabel, onCancel, onOpenFolder }: {
   onSave: (profile: any) => void,
   settings: Settings,
   installed: InstalledVersion[],
@@ -1430,7 +1482,8 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
   initialProfile?: Partial<Profile> | null,
   mode?: 'create' | 'edit',
   submitLabel?: string,
-  onCancel?: () => void
+  onCancel?: () => void,
+  onOpenFolder?: () => void
 }) {
   const [formData, setFormData] = useState(() => createProfileDraft(settings, initialProfile || undefined))
   const isEditMode = mode === 'edit'
@@ -1464,7 +1517,7 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
   }
 
   return (
-    <div className="form-grid">
+    <div className={`form-grid profile-form-grid ${isEditMode ? 'is-editing' : ''}`}>
       {isEditMode && (
         <div className="profile-form-intro">
           <div className="profile-form-eyebrow">Профиль</div>
@@ -1493,7 +1546,7 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
           disabled={isEditMode}
         />
       </div>
-      <div className="form-group">
+      <div className={`form-group ${formData.loader === 'vanilla' ? 'profile-field-wide' : ''}`}>
         <label className="form-label">Загрузчик</label>
         <CustomSelect
           options={[
@@ -1579,7 +1632,7 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
           placeholder="Путь к Java"
         />
       </div>
-      <div className="form-group">
+      <div className={`form-group profile-screen-field ${isEditMode ? '' : 'profile-field-wide'}`}>
         <label className="form-label">Режим экрана</label>
         <CustomSelect
           options={[
@@ -1592,12 +1645,192 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
           placeholder="Выберите режим"
         />
       </div>
+      {isEditMode && onOpenFolder && (
+        <div className="form-group profile-folder-field">
+          <label className="form-label">Файлы профиля</label>
+          <button type="button" className="outline-button profile-folder-button" onClick={onOpenFolder}>
+            <Icon name="folder" />
+            <span>Открыть папку профиля</span>
+          </button>
+        </div>
+      )}
       <div className="profile-form-actions">
         <button className="btn btn-primary" onClick={handleSubmit}>{submitLabel || (isEditMode ? 'Сохранить изменения' : 'Сохранить профиль')}</button>
         {isEditMode && onCancel && (
           <button className="btn btn-ghost" type="button" onClick={onCancel}>Выйти к созданию</button>
         )}
       </div>
+    </div>
+  )
+}
+
+function Notifications({ language, onError }: { language: LauncherLanguage; onError: (message: string) => void }) {
+  const reduceMotion = useReducedMotion()
+  const ease = [0.22, 1, 0.36, 1] as const
+  const transition = { duration: reduceMotion ? 0 : 0.22, ease }
+  const [open, setOpen] = useState(false)
+  const [logs, setLogs] = useState<Awaited<ReturnType<Window['launcher']['getRecentLogs']>>>({ entries: [], hasLog: false, updatedAt: null })
+  const [loadError, setLoadError] = useState(false)
+  const [openingLog, setOpeningLog] = useState(false)
+  const [clearingLogs, setClearingLogs] = useState(false)
+  const [viewedAt, setViewedAt] = useState(0)
+  const container = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const clearing = useRef(false)
+  const logGeneration = useRef(0)
+  const t = (value: string) => translateUiText(value, language)
+
+  useEffect(() => {
+    let alive = true
+    let refreshTimer = 0
+    let pending = false
+    const refresh = async () => {
+      if (pending || clearing.current) return
+      pending = true
+      const generation = logGeneration.current
+      try {
+        const next = await window.launcher.getRecentLogs()
+        if (!alive || generation !== logGeneration.current) return
+        setLogs(next)
+        setLoadError(false)
+        if (open) setViewedAt(next.updatedAt || 0)
+      } catch { if (alive && generation === logGeneration.current) setLoadError(true) }
+      finally { pending = false }
+    }
+    const scheduleRefresh = () => {
+      if (refreshTimer) return
+      refreshTimer = window.setTimeout(() => { refreshTimer = 0; void refresh() }, 300)
+    }
+    void refresh()
+    window.launcher.onLaunchProgress(scheduleRefresh)
+    window.launcher.onInstallProgress(scheduleRefresh)
+    const interval = open ? window.setInterval(() => { void refresh() }, 2000) : 0
+    return () => {
+      alive = false
+      window.clearTimeout(refreshTimer)
+      window.clearInterval(interval)
+      window.launcher.removeLaunchProgress(scheduleRefresh)
+      window.launcher.removeInstallProgress(scheduleRefresh)
+    }
+  }, [open])
+
+  useEffect(() => {
+    const panel = container.current?.querySelector<HTMLElement>('.notifications-panel')
+    if (panel) {
+      // AnimatePresence retains the closing dialog briefly. It must no longer
+      // intercept clicks, focus or screen-reader navigation during its exit.
+      panel.inert = !open
+      panel.setAttribute('aria-hidden', String(!open))
+    }
+    if (!open) return
+    const outside = (event: MouseEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() }
+    }
+    document.addEventListener('mousedown', outside)
+    document.addEventListener('keydown', keyboard)
+    container.current?.querySelector<HTMLButtonElement>('.notifications-close')?.focus()
+    return () => {
+      document.removeEventListener('mousedown', outside)
+      document.removeEventListener('keydown', keyboard)
+    }
+  }, [open])
+
+  const openLatestLog = async () => {
+    if (openingLog || clearing.current) return
+    setOpeningLog(true)
+    try {
+      const result = await window.launcher.openLatestLog()
+      if (!result?.ok) onError('Не удалось открыть последний лог')
+    } catch { onError('Не удалось открыть последний лог') }
+    finally { setOpeningLog(false) }
+  }
+
+  const clearLogs = async () => {
+    if (clearing.current || openingLog) return
+    clearing.current = true
+    logGeneration.current++
+    setClearingLogs(true)
+    try {
+      const result = await window.launcher.clearLogs()
+      if (result.ok) {
+        setLogs({ entries: [], hasLog: false, updatedAt: null })
+        setViewedAt(0)
+        setLoadError(false)
+      } else onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.')
+      const next = await window.launcher.getRecentLogs()
+      setLogs(next)
+      setViewedAt(next.updatedAt || 0)
+    } catch { onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.') }
+    finally { clearing.current = false; setClearingLogs(false) }
+  }
+
+  return (
+    <div className="notifications" ref={container}>
+      <motion.button ref={trigger} type="button" className={`icon-button notifications-trigger ${open ? 'active' : ''}`}
+        whileHover={reduceMotion ? undefined : { scale: 1.035 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} transition={transition}
+        aria-label={t('Уведомления')} title={t('Уведомления')} aria-expanded={open} aria-haspopup="dialog" aria-controls="notifications-panel"
+        onClick={() => { setViewedAt(logs.updatedAt || 0); setOpen(value => !value) }}>
+        <Icon name="bell" />
+        <AnimatePresence initial={false}>
+          {logs.entries.length > 0 && (logs.updatedAt || 0) > viewedAt && <motion.span key="unread" className="notifications-dot" aria-hidden
+            initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={transition} />}
+        </AnimatePresence>
+      </motion.button>
+      <AnimatePresence>
+        {open && (
+        <motion.section key="notifications-panel" id="notifications-panel" className="notifications-panel" role="dialog" aria-label={t('Уведомления')}
+          layout="size" initial={reduceMotion ? false : { y: -8, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }}
+          animate={{ y: 0, scale: 1, clipPath: 'inset(0 0 0% 0 round 14px)' }}
+          exit={reduceMotion ? {} : { y: -6, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }}
+          transition={{ ...transition, layout: transition }} style={{ transformOrigin: 'top right' }}>
+          <motion.div layout="position" transition={transition} className="notifications-heading">
+            <div className="notifications-title"><span className="notifications-heading-icon"><Icon name="bell" /></span>
+              <div><strong>{t('Уведомления')}</strong><span>{t('Последние ошибки')}</span></div>
+            </div>
+            <button type="button" className="icon-button notifications-close" aria-label={t('Закрыть уведомления')} onClick={() => { setOpen(false); trigger.current?.focus() }}>×</button>
+          </motion.div>
+          <motion.div layout="size" transition={transition} className="notifications-body">
+            <AnimatePresence initial={false} mode="popLayout">
+          {loadError ? <motion.p key="load-error" layout="position" className="notifications-empty"
+              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>{t('Не удалось загрузить логи')}</motion.p>
+            : logs.entries.length === 0 ? <motion.div key="empty" layout="position" className="notifications-empty-state"
+              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
+              <span className="notifications-empty-icon"><Icon name="bell" /></span><p>{t('Уведомлений пока нет')}</p></motion.div>
+            : <motion.ol key="records" layout="position" layoutScroll className="notification-log-list"
+              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
+              <AnimatePresence initial={false} mode="popLayout">{logs.entries.map(entry => (
+              <motion.li key={entry.id} layout="position" className={`notification-log tone-${entry.tone}`}
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ ...transition, layout: transition }}>
+                <div className="notification-log-header"><span className="notification-error-icon"><Icon name="alert" /></span>
+                  <strong>{t('Minecraft завершился с ошибкой')}</strong>
+                </div>
+                <div className="notification-log-meta">
+                  <span className="notification-profile-name" data-no-translate>{entry.profileName || 'Minecraft'}{entry.version ? ` · ${entry.version}` : ''}</span>
+                  <time dateTime={entry.timestamp} data-no-translate>{new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(entry.timestamp))}</time>
+                </div>
+                <p className="notification-log-message" data-no-translate>{entry.message}</p>
+              </motion.li>
+            ))}</AnimatePresence></motion.ol>}
+            </AnimatePresence>
+          </motion.div>
+          <motion.div layout="position" transition={transition} className="notifications-footer">
+            <AnimatePresence initial={false} mode="popLayout">
+            {logs.hasLog && <motion.button key="open-log" layout="position" type="button" className="outline-button" onClick={openLatestLog} disabled={openingLog || clearingLogs}
+              initial={reduceMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={transition}>
+              <Icon name="folder" /><span>{t(openingLog ? 'Открытие...' : 'Открыть последний лог')}</span>
+            </motion.button>}
+            </AnimatePresence>
+            <motion.button layout="position" transition={transition} type="button" className="outline-button notifications-delete" onClick={clearLogs} disabled={clearingLogs || openingLog}>
+              <Icon name="trash" /><span>{t(clearingLogs ? 'Удаление...' : 'Удалить логи')}</span>
+            </motion.button>
+          </motion.div>
+        </motion.section>
+      )}
+      </AnimatePresence>
     </div>
   )
 }
@@ -1643,6 +1876,7 @@ function buildRamOptions(totalGB: number | null, savedValues: Array<string | und
     ram: 'auto',
     accent: 'red',
     fullscreen: false,
+    offlineLanCompatibility: 'auto',
     kuroBoost: true,
     kuroBoostPreset: 'ai',
     profileName: '',
@@ -1661,6 +1895,7 @@ function normalizeSettings(settings?: Partial<Settings> | null): Settings {
     ram: next.ram || defaultSettings.ram,
     accent: normalizeAccent(next.accent),
     fullscreen: Boolean(next.fullscreen),
+    offlineLanCompatibility: ['auto', 'enabled', 'disabled'].includes(next.offlineLanCompatibility || '') ? next.offlineLanCompatibility : 'auto',
     kuroBoost: next.kuroBoost !== false,
     kuroBoostPreset: 'ai',
     profileName: normalizeProfileText(next.profileName, 32),
@@ -1671,28 +1906,28 @@ function normalizeSettings(settings?: Partial<Settings> | null): Settings {
 
 const newsItems = [
   {
-    title: 'KuroLauncher 0.5.0 вышел',
+    title: 'KuroLauncher 0.5.1 вышел',
     tag: 'Обновление',
-    date: '2026-09-16',
+    date: '2026-12-04',
     icon: 'spark' as IconName,
     image: newsUpdateArtwork,
-    body: 'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.'
+    body: 'Новый логотип в стиле iOS, единые чёткие иконки в Windows и лаунчере, обновлённый установщик и английский README.'
   },
   {
-    title: 'Менеджер дополнений стал удобнее',
-    tag: 'Модпаки',
-    date: '2026-09-16',
-    icon: 'mods' as IconName,
+    title: 'Уведомления о вылетах',
+    tag: 'Обновление',
+    date: '2026-12-04',
+    icon: 'bell' as IconName,
     image: newsReleaseArtwork,
-    body: 'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.'
+    body: 'Один вылет — одна запись. Плавные анимации, непрозрачное окно в цветах темы, открытие последнего лога и полная очистка истории.'
   },
   {
-    title: 'Интерфейс стал ровнее',
+    title: 'Скины и профили под контролем',
     tag: 'Интерфейс',
-    date: '2026-09-16',
+    date: '2026-12-04',
     icon: 'refresh' as IconName,
     image: newsBoostArtwork,
-    body: 'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.'
+    body: 'Удаление скина убирает CustomSkinLoader без повторной установки. Исправлены ник и UUID локального аккаунта, выровнены настройки и добавлено открытие папки профиля.'
   }
 ]
 
@@ -1709,6 +1944,7 @@ function App() {
   const [auth, setAuth] = useState<AuthState>({ email: '', loggedIn: false })
   const [loginState, setLoginState] = useState({ email: '', password: '' })
   const [registerMode, setRegisterMode] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
   const [activeHeroIndex, setActiveHeroIndex] = useState(0)
   const [heroAutoplayResetKey, setHeroAutoplayResetKey] = useState(0)
   const [installingVersion, setInstallingVersion] = useState<string | null>(null)
@@ -1767,6 +2003,7 @@ function App() {
   const [skinModel, setSkinModel] = useState<'classic' | 'slim'>('classic')
   const [profileSkinUrl, setProfileSkinUrl] = useState<string | null>(defaultSteveSkinUrl)
   const [skinUploading, setSkinUploading] = useState(false)
+  const [skinDeleting, setSkinDeleting] = useState(false)
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void; onCancel?: () => void } | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const appRootRef = useRef<HTMLDivElement | null>(null)
@@ -1774,6 +2011,7 @@ function App() {
   const modrinthBrowserRef = useRef<HTMLDivElement | null>(null)
   const modrinthSearchInputRef = useRef<HTMLInputElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const skinReadRequestRef = useRef(0)
   const skinViewerContainerRef = useRef<HTMLDivElement | null>(null)
   const viewerRef = useRef<any>(null)
   const viewerIdRef = useRef<number>(0)
@@ -2057,9 +2295,12 @@ function App() {
   }, [auth.email, launcherProfileName])
 
   useEffect(() => {
+    let alive = true
     async function syncProfileSkin() {
+      skinReadRequestRef.current++
       setSkinFile(null)
       setSkinDataUrl(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       if (!activeProfile) {
         setSkinModel('classic')
         setProfileSkinUrl(defaultSteveSkinUrl)
@@ -2070,6 +2311,7 @@ function App() {
       
       try {
         const url = await (window as any).launcher.getSkinUrl(activeProfile.id)
+        if (!alive) return
         if (url) {
           setProfileSkinUrl(url)
         } else if (activeProfile.skin?.url) {
@@ -2078,6 +2320,7 @@ function App() {
           setProfileSkinUrl(defaultSteveSkinUrl)
         }
       } catch (e) {
+        if (!alive) return
         if (activeProfile.skin?.url) {
           setProfileSkinUrl(activeProfile.skin.url)
         } else {
@@ -2086,6 +2329,7 @@ function App() {
       }
     }
     syncProfileSkin()
+    return () => { alive = false }
   }, [activeProfile, defaultSteveSkinUrl])
 
   // Close user menu when clicking outside
@@ -3156,18 +3400,70 @@ function App() {
     }
   }
 
+  async function handleDeleteSkin() {
+    if (!selectedProfile || skinUploading || skinDeleting) return
+    const profileId = selectedProfile
+    const profile = profiles.find(item => item.id === profileId)
+    if (!profile) return
+    const sharedFolder = profiles.some(other => other.id !== profileId && (other.modpackPath || '') === (profile.modpackPath || ''))
+    const message = translateUiText('Удалить скин и CustomSkinLoader из папки этого профиля? Мод больше не будет устанавливаться автоматически.', launcherLanguage)
+      + (sharedFolder ? ` ${translateUiText('Другие профили с этой же папкой игры тоже останутся без мода.', launcherLanguage)}` : '')
+    if (!await showConfirm(message)) return
+    setSkinDeleting(true)
+    try {
+      const result = await window.launcher.deleteSkin(profileId)
+      if (!result.ok) {
+        showAlert(result.error === 'game_running' ? 'Закройте Minecraft перед удалением скина.' : 'Не удалось удалить скин. Закройте Minecraft и попробуйте снова.')
+      } else {
+        setStatus('Скин и мод удалены. Автоустановка CustomSkinLoader отключена.')
+      }
+      await loadState()
+      if (result.ok) {
+        setSkinFile(null)
+        setSkinDataUrl(null)
+        setSkinModel('classic')
+        setProfileSkinUrl(defaultSteveSkinUrl)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }
+    } catch (error) {
+      console.error('Delete skin error', error)
+      showAlert('Не удалось удалить скин. Закройте Minecraft и попробуйте снова.')
+    } finally { setSkinDeleting(false) }
+  }
+
   async function handleLogin() {
-    const result = registerMode
-      ? await window.launcher.registerUser(loginState.email, loginState.password)
-      : await window.launcher.loginUser(loginState.email, loginState.password)
-    setAuth({ email: result.email, loggedIn: result.loggedIn })
-    setStatus(result.message)
+    if (authBusy) return
+    setAuthBusy(true)
+    try {
+      const result = registerMode
+        ? await window.launcher.registerUser(loginState.email, loginState.password)
+        : await window.launcher.loginUser(loginState.email, loginState.password)
+      if (result.ok) {
+        setAuth(await window.launcher.getAuthState())
+        setLoginState((current) => ({ ...current, password: '' }))
+        setRegisterMode(false)
+      }
+      setStatus(result.message, result.ok ? 'success' : 'error')
+    } catch {
+      setStatus('Ошибка входа', 'error')
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
   async function handleLogout() {
-    await window.launcher.logoutUser()
-    setAuth({ email: '', loggedIn: false })
-    setStatus('Вы вышли из аккаунта')
+    if (authBusy) return
+    setAuthBusy(true)
+    try {
+      await window.launcher.logoutUser()
+      setAuth(await window.launcher.getAuthState())
+      setLoginState((current) => ({ ...current, password: '' }))
+      setStatus('Вы вышли из аккаунта')
+    } catch {
+      setStatus('Ошибка выхода из аккаунта', 'error')
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
   function handleAvatarUpload(event: ChangeEvent<HTMLInputElement>) {
@@ -3226,6 +3522,14 @@ function App() {
       console.error('Ошибка автосохранения настроек', error)
     })
   }, [settings, settingsLoaded])
+
+  async function handleOpenProfileFolder(profileId: string) {
+    try {
+      const result = await window.launcher.openProfileFolder(profileId)
+      if (!result?.ok) { showAlert('Не удалось открыть папку профиля'); return }
+      setStatus('Папка профиля открыта')
+    } catch { showAlert('Не удалось открыть папку профиля') }
+  }
 
   const themeClass = settings.theme === 'light' ? 'theme-light' : 'theme-dark'
   const accentColor = normalizeAccent(settings.accent)
@@ -3362,7 +3666,7 @@ function App() {
 
       <aside className="launcher-sidebar glass-panel">
         <div className="sidebar-brand">
-          <img src={logoIcon} alt="KuroLauncher" className="sidebar-logo" />
+          <img src={logoIcon} alt="KuroLauncher" className="sidebar-logo" width="52" height="52" />
           <div className="sidebar-brand-copy">
             <div className="sidebar-title">KuroLauncher</div>
             <div className="sidebar-version">v{APP_VERSION}</div>
@@ -3450,6 +3754,7 @@ function App() {
               placeholder="Поиск версии..."
             />
           </label>
+          <Notifications language={launcherLanguage} onError={showAlert} />
         </div>
 
       {progressInfo && (isBusy || statusTone === 'error') && (
@@ -3467,46 +3772,51 @@ function App() {
       <main className={`content ${activeTab === 'Settings' ? 'settings-content' : ''}`}>
         {activeTab === 'Skins' && (
           <section className="skins-grid">
-            <div className="panel panel large">
+            <div className="panel large skins-panel">
               <div className="panel-title">Скины</div>
-              <div className="form-grid">
-                <label>
+              <div className="form-grid skins-form-grid">
+                <label className="skin-profile-field">
                   Профиль
-                  <div style={{ marginTop: 8 }}>
+                  <div>
                     <CustomSelect
                       options={[{ value: '', label: 'Выберите профиль' }, ...profiles.map(p => ({ value: p.id, label: p.name || p.id }))]}
                       value={selectedProfile || ''}
+                      disabled={skinUploading || skinDeleting}
                       onChange={(val: string) => setSelectedProfile(val)}
                       placeholder="Выберите профиль"
                     />
                   </div>
                 </label>
 
-                <label>
-                  Модель
-                  <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input type="radio" name="skinModel" checked={skinModel === 'classic'} onChange={() => setSkinModel('classic')} /> Обычный
+                <fieldset className="skin-model-field">
+                  <legend>Модель</legend>
+                  <div className="skin-model-options">
+                    <label className={skinModel === 'classic' ? 'selected' : ''}>
+                      <input type="radio" name="skinModel" checked={skinModel === 'classic'} disabled={skinUploading || skinDeleting} onChange={() => setSkinModel('classic')} /><span>Обычный</span>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <input type="radio" name="skinModel" checked={skinModel === 'slim'} onChange={() => setSkinModel('slim')} /> Слим
+                    <label className={skinModel === 'slim' ? 'selected' : ''}>
+                      <input type="radio" name="skinModel" checked={skinModel === 'slim'} disabled={skinUploading || skinDeleting} onChange={() => setSkinModel('slim')} /><span>Слим</span>
                     </label>
                   </div>
-                </label>
+                </fieldset>
 
-                <label>
+                <label className="skin-upload-field">
                   Загрузить скин (PNG)
-                  <div className="skin-file-row" style={{ marginTop: 8 }}>
-                    <input ref={fileInputRef} type="file" accept="image/png" style={{ display: 'none' }} onChange={(e) => {
+                  <div className="skin-file-row">
+                    <input ref={fileInputRef} type="file" accept="image/png" disabled={skinUploading || skinDeleting} style={{ display: 'none' }} onChange={(e) => {
                       const f = e.target.files && e.target.files[0]
                       if (!f) return
                       setSkinFile(f)
+                      setSkinDataUrl(null)
+                      const requestId = ++skinReadRequestRef.current
                       const reader = new FileReader()
-                      reader.onload = () => setSkinDataUrl(String(reader.result))
+                      reader.onload = () => {
+                        if (requestId === skinReadRequestRef.current) setSkinDataUrl(String(reader.result))
+                      }
                       reader.readAsDataURL(f)
                     }} />
-                    <button className="btn btn-secondary" onClick={() => fileInputRef.current?.click()}>Выбрать файл</button>
-                    <span className="small-text">{skinFile?.name || ''}</span>
+                    <button type="button" className="btn btn-secondary" disabled={!selectedProfile || skinUploading || skinDeleting} aria-label="Выбрать файл" onClick={() => fileInputRef.current?.click()}>Выбрать файл</button>
+                    {skinFile && <span className="small-text" title={skinFile.name} data-no-translate>{skinFile.name}</span>}
                   </div>
                 </label>
 
@@ -3514,13 +3824,13 @@ function App() {
                   <div className="panel-subtitle">Предпросмотр</div>
                   <div className="skin-preview-row">
                     <div className="skin-preview-box">
-                      <div ref={skinViewerContainerRef} className="skin-preview-canvas" />
+                      <div ref={skinViewerContainerRef} className="skin-preview-canvas" role="img" aria-label="Предпросмотр" />
                     </div>
                     <div className="skin-preview-controls">
                       <div className="skin-preview-actions">
                         <button
                           className="button"
-                          disabled={!selectedProfile || (!skinDataUrl && profileSkinUrl === defaultSteveSkinUrl) || skinUploading}
+                          disabled={!selectedProfile || (!!skinFile && !skinDataUrl) || (!skinDataUrl && profileSkinUrl === defaultSteveSkinUrl) || skinUploading || skinDeleting}
                           onClick={async () => {
                             if (!selectedProfile) return
                             setSkinUploading(true)
@@ -3549,11 +3859,12 @@ function App() {
                                 updatedProfile.skin.url = res.url
                               }
 
-                               await (window as any).launcher.saveProfile(updatedProfile)
-                               await loadState()
-                               setProfileSkinUrl(updatedProfile.skin.url || defaultSteveSkinUrl)
-                               setSkinFile(null)
+                              await (window as any).launcher.saveProfile(updatedProfile)
+                              await loadState()
+                              setProfileSkinUrl(updatedProfile.skin.url || defaultSteveSkinUrl)
+                              setSkinFile(null)
                               setSkinDataUrl(null)
+                              if (fileInputRef.current) fileInputRef.current.value = ''
                               if (res.customSkinLoader?.ok === false) {
                                 showAlert(`Скин сохранён, но CustomSkinLoader не подключился: ${res.customSkinLoader.error || 'проверьте соединение'}`)
                               } else if (res.customSkinLoader?.mod?.reason === 'vanilla') {
@@ -3570,12 +3881,19 @@ function App() {
                           }}
                         >{skinUploading ? 'Сохранение...' : 'Сохранить скин'}</button>
 
-                        <button className="btn btn-secondary" onClick={() => {
-                          setSkinFile(null)
-                          setSkinDataUrl(null)
-                        }}>Отменить</button>
+                        <div className="skin-secondary-actions">
+                          <button className="btn btn-secondary" disabled={skinUploading || skinDeleting || !skinDataUrl} onClick={() => {
+                            skinReadRequestRef.current++
+                            setSkinFile(null)
+                            setSkinDataUrl(null)
+                            if (fileInputRef.current) fileInputRef.current.value = ''
+                          }}>Отменить</button>
+                          <button className="outline-button skin-delete-button" disabled={!selectedProfile || skinUploading || skinDeleting} onClick={handleDeleteSkin}>
+                            <Icon name="trash" /><span>{skinDeleting ? 'Удаление...' : 'Удалить скин'}</span>
+                          </button>
+                        </div>
                       </div>
-                      <div className="hint">Скины применяются в игре через CustomSkinLoader. Для работы нужен профиль с модлоадером: Forge, Fabric, Quilt или NeoForge; на Vanilla скин останется только в предпросмотре.</div>
+                      <div className="hint">В игре: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla — только предпросмотр.</div>
                     </div>
                   </div>
                 </div>
@@ -4030,6 +4348,7 @@ function App() {
                     mode="edit"
                     submitLabel="Сохранить настройки профиля"
                     onCancel={() => setEditingProfileId(null)}
+                    onOpenFolder={() => handleOpenProfileFolder(editingProfile.id)}
                   />
                 ) : (
                   <ProfileForm
@@ -5039,6 +5358,28 @@ function App() {
                     />
                   </div>
                 </label>
+                <label>
+                  Offline LAN Compatibility
+                  <div style={{ marginTop: 8 }}>
+                    <CustomSelect
+                      options={[
+                        { value: 'auto', label: 'Auto' },
+                        { value: 'enabled', label: 'Enabled' },
+                        { value: 'disabled', label: 'Disabled' }
+                      ]}
+                      value={settings.offlineLanCompatibility || 'auto'}
+                      onChange={(val: string) => setSettings({ ...settings, offlineLanCompatibility: val as Settings['offlineLanCompatibility'] })}
+                    />
+                  </div>
+                </label>
+                <label className="settings-game-folder-field">
+                  Файлы игры
+                  <div>
+                    <button type="button" className="outline-button settings-folder-button" aria-label="Открыть папку игры" onClick={handleOpenGameFolder}>
+                      <Icon name="folder" /><span>Открыть папку игры</span>
+                    </button>
+                  </div>
+                </label>
                 <button
                   type="button"
                   className={`settings-toggle-card ${settings.fullscreen ? 'active' : ''}`}
@@ -5078,70 +5419,62 @@ function App() {
                 <p className="hint">Локальная авторизация хранится безопасно в хранилище KuroLauncher.</p>
               </div>
 
-              <div className="panel small settings-folder-panel">
-                <div className="settings-folder-title">Файлы игры</div>
-                <button className="outline-button settings-folder-button" onClick={handleOpenGameFolder}>
-                  <Icon name="folder" />
-                  <span>Открыть папку игры</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="panel profile-settings-panel settings-profile-panel">
-              <div className="profile-settings-heading">
-                <div>
-                  <div className="panel-title">Профиль лаунчера</div>
-                  <p className="profile-settings-caption">Имя, статус и аватар для интерфейса KuroLauncher.</p>
+              <div className="panel profile-settings-panel settings-profile-panel">
+                <div className="profile-settings-heading">
+                  <div>
+                    <div className="panel-title">Профиль лаунчера</div>
+                    <p className="profile-settings-caption">Имя, статус и аватар для интерфейса KuroLauncher.</p>
+                  </div>
+                  <span className="profile-settings-badge">{auth.loggedIn ? 'Аккаунт' : 'Локальный'}</span>
                 </div>
-                <span className="profile-settings-badge">{auth.loggedIn ? 'Аккаунт' : 'Локальный'}</span>
-              </div>
 
-              <div className="profile-settings-layout">
-                <div className="profile-settings-preview">
-                  <div className="profile-settings-avatar-stack">
-                    <label className={`profile-settings-avatar ${launcherAvatar ? 'has-image' : ''}`}>
-                      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} aria-label="Выбрать аватар профиля" />
-                      {launcherAvatar ? <img src={launcherAvatar} alt="" /> : <span>{userInitials}</span>}
-                    </label>
-                    <div className="profile-settings-avatar-actions">
-                      <label className="outline-button profile-avatar-upload">
-                        Выбрать аватар
+                <div className="profile-settings-layout">
+                  <div className="profile-settings-preview">
+                    <div className="profile-settings-avatar-stack">
+                      <label className={`profile-settings-avatar ${launcherAvatar ? 'has-image' : ''}`}>
                         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} aria-label="Выбрать аватар профиля" />
+                        {launcherAvatar ? <img src={launcherAvatar} alt="" /> : <span>{userInitials}</span>}
                       </label>
-                      <button className="outline-button" onClick={() => setSettings({ ...settings, avatarDataUrl: '' })}>
-                        Сбросить аватар
-                      </button>
+                      <div className="profile-settings-avatar-actions">
+                        <label className="outline-button profile-avatar-upload">
+                          Выбрать аватар
+                          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} aria-label="Выбрать аватар профиля" />
+                        </label>
+                        <button className="outline-button" onClick={() => setSettings({ ...settings, avatarDataUrl: '' })}>
+                          Сбросить аватар
+                        </button>
+                      </div>
+                    </div>
+                    <div className="profile-settings-preview-copy">
+                      <strong>{launcherProfileName}</strong>
+                      <span>{launcherProfileSubtitle}</span>
                     </div>
                   </div>
-                  <div className="profile-settings-preview-copy">
-                    <strong>{launcherProfileName}</strong>
-                    <span>{launcherProfileSubtitle}</span>
-                  </div>
-                </div>
 
-                <div className="profile-settings-form">
-                  <label>
-                    Имя в лаунчере
-                    <input
-                      value={settings.profileName || ''}
-                      maxLength={32}
-                      placeholder={auth.loggedIn ? 'Пользователь' : 'Гость'}
-                      onChange={(e) => setSettings({ ...settings, profileName: e.target.value.slice(0, 32) })}
-                    />
-                  </label>
-                  <label className="profile-settings-wide">
-                    Статус
-                    <textarea
-                      value={settings.profileStatus || ''}
-                      maxLength={80}
-                      rows={2}
-                      placeholder="Готов к запуску"
-                      onChange={(e) => setSettings({ ...settings, profileStatus: e.target.value.slice(0, 80) })}
-                    />
-                  </label>
-                  <button className="button profile-settings-save" onClick={handleSaveSettings}>
-                    Сохранить профиль
-                  </button>
+                  <div className="profile-settings-form">
+                    <label>
+                      Имя в лаунчере
+                      <input
+                        value={settings.profileName || ''}
+                        maxLength={32}
+                        placeholder={auth.loggedIn ? 'Пользователь' : 'Гость'}
+                        onChange={(e) => setSettings({ ...settings, profileName: e.target.value.slice(0, 32) })}
+                      />
+                    </label>
+                    <label className="profile-settings-wide">
+                      Статус
+                      <textarea
+                        value={settings.profileStatus || ''}
+                        maxLength={80}
+                        rows={2}
+                        placeholder="Готов к запуску"
+                        onChange={(e) => setSettings({ ...settings, profileStatus: e.target.value.slice(0, 80) })}
+                      />
+                    </label>
+                    <button className="button profile-settings-save" onClick={handleSaveSettings}>
+                      Сохранить профиль
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

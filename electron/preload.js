@@ -35,8 +35,13 @@ contextBridge.exposeInMainWorld('launcher', {
   deleteModpackDirectory: (modpackKey) => ipcRenderer.invoke('launcher:deleteModpackDirectory', modpackKey),
   openExternal: (targetUrl) => ipcRenderer.invoke('launcher:openExternal', targetUrl),
   openGameFolder: () => ipcRenderer.invoke('launcher:openGameFolder'),
+  openProfileFolder: (profileId) => ipcRenderer.invoke('launcher:openProfileFolder', profileId),
+  getRecentLogs: () => ipcRenderer.invoke('launcher:getRecentLogs'),
+  openLatestLog: () => ipcRenderer.invoke('launcher:openLatestLog'),
+  clearLogs: () => ipcRenderer.invoke('launcher:clearLogs'),
   // Skin management
   saveSkin: (profileId, base64Data, options) => ipcRenderer.invoke('launcher:saveSkin', profileId, base64Data, options),
+  deleteSkin: (profileId) => ipcRenderer.invoke('launcher:deleteSkin', profileId),
   getSkinUrl: (profileId) => ipcRenderer.invoke('launcher:getSkinUrl', profileId)
 })
 

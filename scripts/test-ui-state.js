@@ -75,9 +75,22 @@ test('game startup finishes progress and runtime logs cannot resurrect it', asyn
 test('normal exit is not an error and preparation errors do not leave the launcher busy', async () => {
   const { launcherActivityReducer: reduce, initialLauncherActivity: initial } = await activityModule
   const closed = reduce(initial, { type: 'event', data: { message: 'Игра завершена успешно', gameExited: true, exitCode: 0 } })
-  assert.equal(closed.tone, 'success')
+  assert.equal(closed.status, 'Готово')
+  assert.equal(closed.tone, 'info')
   assert.equal(closed.progressInfo, null)
   const failed = reduce(initial, { type: 'event', data: { message: 'Нет Java', tone: 'error', phase: 'error' } })
   assert.equal(failed.isBusy, false)
   assert.equal(failed.progressInfo.label, 'Нет Java')
+})
+
+test('a code-zero crash remains an error, while a genuinely clean close resets both status fields', async () => {
+  const { launcherActivityReducer: reduce, initialLauncherActivity: initial } = await activityModule
+  const crashed = reduce(initial, { type: 'event', data: { message: 'Minecraft crash report', gameExited: true, exitCode: 0, tone: 'error', phase: 'error' } })
+  assert.equal(crashed.tone, 'error')
+  assert.equal(crashed.progressInfo.label, 'Minecraft crash report')
+  const closed = reduce(crashed, { type: 'event', data: { message: 'Игра завершена успешно', gameExited: true, exitCode: 0 } })
+  assert.equal(closed.status, 'Готово')
+  assert.equal(closed.tone, 'info')
+  assert.equal(closed.progressInfo, null)
+  assert.equal(closed.isBusy, false)
 })

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 1024 1024" role="img" aria-label="KuroLauncher">
+  <defs>
+    <linearGradient id="tile" x1="170" y1="30" x2="850" y2="994" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff6665"/>
+      <stop offset=".48" stop-color="#ed3d48"/>
+      <stop offset="1" stop-color="#c51b36"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="180" y1="24" x2="840" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".60"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="top" x1="330" y1="235" x2="660" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#565c66"/><stop offset="1" stop-color="#363b44"/>
+    </linearGradient>
+    <linearGradient id="left" x1="248" y1="408" x2="512" y2="816" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#252a33"/><stop offset="1" stop-color="#101319"/>
+    </linearGradient>
+    <linearGradient id="right" x1="770" y1="410" x2="570" y2="810" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#303640"/><stop offset="1" stop-color="#1b2029"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="224" fill="url(#tile)"/>
+  <rect x="25.5" y="25.5" width="973" height="973" rx="222.5" fill="none" stroke="url(#edge)" stroke-width="2"/>
+  <path d="m512 208 290 168-290 168-290-168Z" fill="url(#top)"/>
+  <path d="m222 376 290 168v304L222 680Z" fill="url(#left)"/>
+  <path d="m512 544 290-168v304L512 848Z" fill="url(#right)"/>
+  <path d="m224 376 288 167 288-167" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="1.5"/>
+  <path d="M46 32h48v94l77-94h59L126 156l108 118h-63l-77-88v88H46Z" transform="matrix(1 -.5793 0 1 512 544)" fill="#f7f9fc"/>
+</svg>

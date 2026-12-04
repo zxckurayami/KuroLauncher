@@ -1,6 +1,6 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useLauncherActivity } from './useLauncherActivity';
 const logoIcon = new URL('../logo/KuroLauncher.png', import.meta.url).href;
 const heroReleaseArtwork = new URL('./assets/hero-release.png', import.meta.url).href;
@@ -12,7 +12,7 @@ const nevercraftAuthorCardArtwork = new URL('./assets/nevercraft-author-card.png
 const newsUpdateArtwork = new URL('./assets/news-update.png', import.meta.url).href;
 const newsReleaseArtwork = new URL('./assets/news-release.png', import.meta.url).href;
 const newsBoostArtwork = new URL('./assets/news-boost.png', import.meta.url).href;
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 const tabs = [
     { id: 'Dashboard', label: 'Главная', icon: 'home' },
     { id: 'Versions', label: 'Версии', icon: 'versions' },
@@ -209,6 +209,12 @@ function Icon({ name, className = '' }) {
             return (_jsx("svg", { ...common, children: _jsx("path", { d: "M8 5 5 7l2 4 2-1v9h6v-9l2 1 2-4-3-2-2 2h-4L8 5Z", stroke: "currentColor", strokeWidth: "1.7", strokeLinejoin: "round" }) }));
         case 'search':
             return (_jsx("svg", { ...common, children: _jsx("path", { d: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM16.5 16.5 21 21", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" }) }));
+        case 'alert':
+            return (_jsxs("svg", { ...common, children: [_jsx("path", { d: "M10.3 4.9 3.1 17.4A2 2 0 0 0 4.8 20h14.4a2 2 0 0 0 1.7-2.6L13.7 4.9a2 2 0 0 0-3.4 0Z", stroke: "currentColor", strokeWidth: "1.7", strokeLinejoin: "round" }), _jsx("path", { d: "M12 9v4.5M12 16.5v.1", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round" })] }));
+        case 'bell':
+            return (_jsx("svg", { ...common, children: _jsx("path", { d: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round" }) }));
+        case 'trash':
+            return (_jsx("svg", { ...common, children: _jsx("path", { d: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round", strokeLinejoin: "round" }) }));
         case 'user':
             return (_jsxs("svg", { ...common, children: [_jsx("path", { d: "M20 20c0-3.3-2.7-6-6-6h-4c-3.3 0-6 2.7-6 6", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round" }), _jsx("path", { d: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z", stroke: "currentColor", strokeWidth: "1.7" })] }));
         case 'friends':
@@ -561,6 +567,16 @@ const uiTranslations = {
     'Моды': 'Mods',
     'Авторские проекты': 'Author Projects',
     'Скины': 'Skins',
+    'Выберите профиль': 'Select a profile',
+    'В игре: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla — только предпросмотр.': 'In-game: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla: preview only.',
+    'Удалить скин': 'Delete skin',
+    'Отмена': 'Cancel',
+    'Удаление...': 'Deleting...',
+    'Скин и мод удалены. Автоустановка CustomSkinLoader отключена.': 'Skin and mod removed. CustomSkinLoader auto-installation is disabled.',
+    'Закройте Minecraft перед удалением скина.': 'Close Minecraft before deleting the skin.',
+    'Не удалось удалить скин. Закройте Minecraft и попробуйте снова.': 'Could not delete the skin. Close Minecraft and try again.',
+    'Удалить скин и CustomSkinLoader из папки этого профиля? Мод больше не будет устанавливаться автоматически.': 'Delete the skin and CustomSkinLoader from this profile folder? The mod will no longer be installed automatically.',
+    'Другие профили с этой же папкой игры тоже останутся без мода.': 'Other profiles using the same game folder will also lose the mod.',
     'Настройки': 'Settings',
     'Telegram: обновления': 'Telegram: updates',
     'Личный проект zxckurayami': 'Personal project by zxckurayami',
@@ -619,17 +635,17 @@ const uiTranslations = {
     'Сохранить профиль': 'Save profile',
     'Выйти к созданию': 'Back to creation',
     'Авто (рекомендуется)': 'Auto (recommended)',
-    'KuroLauncher 0.5.0 вышел': 'KuroLauncher 0.5.0 is out',
-    '16 сентября 2026 г.': 'September 16, 2026',
+    'KuroLauncher 0.5.1 вышел': 'KuroLauncher 0.5.1 is out',
+    '4 декабря 2026 г.': 'December 4, 2026',
     'Поиск Modrinth...': 'Searching Modrinth...',
     'Обновление': 'Update',
     'Сборки': 'Projects',
-    'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.': '0.5.0 adds Modpack Center, installed add-on search, and fixes CurseForge modpack installation.',
-    'Менеджер дополнений стал удобнее': 'Add-on management is easier now',
-    'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.': 'Search downloaded mods, resource packs, and shaders inside the selected pack, plus jump straight to installing new add-ons.',
-    'Интерфейс стал ровнее': 'The interface feels cleaner',
+    'Новый логотип в стиле iOS, единые чёткие иконки в Windows и лаунчере, обновлённый установщик и английский README.': 'A new iOS-style logo, consistent sharp icons across Windows and the launcher, an updated installer, and an English README.',
+    'Уведомления о вылетах': 'Crash notifications',
+    'Один вылет — одна запись. Плавные анимации, непрозрачное окно в цветах темы, открытие последнего лога и полная очистка истории.': 'One crash, one entry. Smooth animations, an opaque themed panel, quick access to the latest log, and full history cleanup.',
+    'Скины и профили под контролем': 'Manage your skins and profiles',
     'Интерфейс': 'Interface',
-    'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.': 'Glow, themes, accents, the logo, and workshop blocks were aligned so the launcher feels steadier across fonts and themes.',
+    'Удаление скина убирает CustomSkinLoader без повторной установки. Исправлены ник и UUID локального аккаунта, выровнены настройки и добавлено открытие папки профиля.': 'Removing a skin also removes CustomSkinLoader without reinstalling it. Local usernames and UUIDs are fixed, settings are aligned, and profile folders are one click away.',
     'Готово': 'Ready',
     'Выберите модпак': 'Select modpack',
     'Загрузка релиза': 'Loading release',
@@ -861,6 +877,23 @@ const uiTranslations = {
     'Память (RAM)': 'Memory (RAM)',
     'RAM системы': 'System RAM',
     'Файлы игры': 'Game files',
+    'Файлы профиля': 'Profile files',
+    'Открыть папку профиля': 'Open profile folder',
+    'Папка профиля открыта': 'Profile folder opened',
+    'Не удалось открыть папку профиля': 'Could not open profile folder',
+    'Уведомления': 'Notifications',
+    'Последние логи': 'Recent logs',
+    'Последние ошибки': 'Recent errors',
+    'Уведомлений пока нет': 'No notifications yet',
+    'Minecraft завершился с ошибкой': 'Minecraft exited with an error',
+    'Логов пока нет': 'No logs yet',
+    'Открыть последний лог': 'Open latest log',
+    'Удалить логи': 'Delete logs',
+    'Не удалось удалить все логи. Закройте Minecraft и повторите попытку.': 'Could not delete all logs. Close Minecraft and try again.',
+    'Закрыть уведомления': 'Close notifications',
+    'Не удалось загрузить логи': 'Could not load logs',
+    'Не удалось открыть последний лог': 'Could not open the latest log',
+    'Открытие...': 'Opening...',
     'Папка Minecraft с версиями, модами, ресурсами и логами.': 'Minecraft folder with versions, mods, resources, and logs.',
     'Открыть папку игры': 'Open game folder',
     'Папка игры открыта': 'Game folder opened',
@@ -874,6 +907,8 @@ const uiTranslations = {
     'Зарегистрироваться': 'Create account',
     'Локальная авторизация хранится безопасно в хранилище KuroLauncher.': 'Local authorization is stored safely in KuroLauncher storage.',
     'Профиль лаунчера': 'Launcher profile',
+    'Java: общая': 'Java: shared',
+    'Java: своя': 'Java: custom',
     'Имя, статус и аватар для интерфейса KuroLauncher.': 'Name, status, and avatar for the KuroLauncher interface.',
     'Аккаунт': 'Account',
     'Локальный': 'Local',
@@ -984,7 +1019,7 @@ function translateLauncherDom(root, language) {
     while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!parent || ['SCRIPT', 'STYLE', 'TEXTAREA'].includes(parent.tagName))
+        if (!parent || ['SCRIPT', 'STYLE', 'TEXTAREA'].includes(parent.tagName) || parent.closest('[data-no-translate]'))
             continue;
         textNodes.push(node);
     }
@@ -1107,7 +1142,7 @@ function AuthorVersionDropdown({ pack, selectedVersion, projectProfile, onChange
                 }) }))] }));
 }
 // Profile Form Component
-function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loaderVersionLoading, ramOptions, resetTrigger, onLoaderVersionChange, showAlert, initialProfile, mode = 'create', submitLabel, onCancel }) {
+function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loaderVersionLoading, ramOptions, resetTrigger, onLoaderVersionChange, showAlert, initialProfile, mode = 'create', submitLabel, onCancel, onOpenFolder }) {
     const [formData, setFormData] = useState(() => createProfileDraft(settings, initialProfile || undefined));
     const isEditMode = mode === 'edit';
     useEffect(() => {
@@ -1135,7 +1170,7 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
             }
         }
     };
-    return (_jsxs("div", { className: "form-grid", children: [isEditMode && (_jsxs("div", { className: "profile-form-intro", children: [_jsx("div", { className: "profile-form-eyebrow", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C" }), _jsx("div", { className: "profile-form-title", children: "\u0422\u043E\u043D\u043A\u0430\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430" }), _jsx("div", { className: "profile-form-text", children: "\u0414\u043B\u044F \u043C\u043E\u0434\u043F\u0430\u043A\u043E\u0432 \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0434\u043D\u044F\u0442\u044C \u043F\u0430\u043C\u044F\u0442\u044C, \u0443\u043A\u0430\u0437\u0430\u0442\u044C \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E Java \u0438 \u043F\u0435\u0440\u0435\u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0438\u0442\u044C \u0440\u0435\u0436\u0438\u043C \u044D\u043A\u0440\u0430\u043D\u0430 \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0433\u043B\u043E\u0431\u0430\u043B\u044C\u043D\u044B\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430." })] })), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0418\u043C\u044F \u043F\u0440\u043E\u0444\u0438\u043B\u044F" }), _jsx("input", { className: "form-input", value: formData.name, onChange: (e) => updateFormData({ name: e.target.value }), placeholder: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0438\u043C\u044F \u043F\u0440\u043E\u0444\u0438\u043B\u044F" })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0412\u0435\u0440\u0441\u0438\u044F" }), _jsx(CustomSelect, { options: [{ value: '', label: 'Выберите версию' }, ...installed.map((it) => ({ value: it.id, label: it.id }))], value: formData.versionId, onChange: (val) => updateFormData({ versionId: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0435\u0440\u0441\u0438\u044E", disabled: isEditMode })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u0447\u0438\u043A" }), _jsx(CustomSelect, { options: [
+    return (_jsxs("div", { className: `form-grid profile-form-grid ${isEditMode ? 'is-editing' : ''}`, children: [isEditMode && (_jsxs("div", { className: "profile-form-intro", children: [_jsx("div", { className: "profile-form-eyebrow", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C" }), _jsx("div", { className: "profile-form-title", children: "\u0422\u043E\u043D\u043A\u0430\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430" }), _jsx("div", { className: "profile-form-text", children: "\u0414\u043B\u044F \u043C\u043E\u0434\u043F\u0430\u043A\u043E\u0432 \u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0434\u043D\u044F\u0442\u044C \u043F\u0430\u043C\u044F\u0442\u044C, \u0443\u043A\u0430\u0437\u0430\u0442\u044C \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E Java \u0438 \u043F\u0435\u0440\u0435\u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0438\u0442\u044C \u0440\u0435\u0436\u0438\u043C \u044D\u043A\u0440\u0430\u043D\u0430 \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0433\u043B\u043E\u0431\u0430\u043B\u044C\u043D\u044B\u0445 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430." })] })), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0418\u043C\u044F \u043F\u0440\u043E\u0444\u0438\u043B\u044F" }), _jsx("input", { className: "form-input", value: formData.name, onChange: (e) => updateFormData({ name: e.target.value }), placeholder: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0438\u043C\u044F \u043F\u0440\u043E\u0444\u0438\u043B\u044F" })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0412\u0435\u0440\u0441\u0438\u044F" }), _jsx(CustomSelect, { options: [{ value: '', label: 'Выберите версию' }, ...installed.map((it) => ({ value: it.id, label: it.id }))], value: formData.versionId, onChange: (val) => updateFormData({ versionId: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0435\u0440\u0441\u0438\u044E", disabled: isEditMode })] }), _jsxs("div", { className: `form-group ${formData.loader === 'vanilla' ? 'profile-field-wide' : ''}`, children: [_jsx("label", { className: "form-label", children: "\u0417\u0430\u0433\u0440\u0443\u0437\u0447\u0438\u043A" }), _jsx(CustomSelect, { options: [
                             { value: 'vanilla', label: 'Vanilla' },
                             { value: 'forge', label: 'Forge' },
                             { value: 'fabric', label: 'Fabric' },
@@ -1156,11 +1191,144 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
                         return (_jsx(CustomSelect, { options: loaderVersionLoading
                                 ? [{ value: '', label: 'Загрузка...' }]
                                 : [{ value: '', label: 'Выберите версию' }, ...availableLoaderVersions], value: formData.loaderVersion || '', onChange: (val) => updateFormData({ loaderVersion: val }), placeholder: loaderVersionLoading ? 'Загрузка...' : 'Выберите версию', disabled: isEditMode }));
-                    })()] })), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "RAM" }), _jsx(CustomSelect, { options: ramOptions, value: formData.ram, onChange: (val) => updateFormData({ ram: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043C\u044F\u0442\u044C" })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "Java \u043F\u0443\u0442\u044C" }), _jsx("input", { className: "form-input", value: formData.javaPath, onChange: (e) => updateFormData({ javaPath: e.target.value }), placeholder: "\u041F\u0443\u0442\u044C \u043A Java" })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "\u0420\u0435\u0436\u0438\u043C \u044D\u043A\u0440\u0430\u043D\u0430" }), _jsx(CustomSelect, { options: [
+                    })()] })), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "RAM" }), _jsx(CustomSelect, { options: ramOptions, value: formData.ram, onChange: (val) => updateFormData({ ram: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043C\u044F\u0442\u044C" })] }), _jsxs("div", { className: "form-group", children: [_jsx("label", { className: "form-label", children: "Java \u043F\u0443\u0442\u044C" }), _jsx("input", { className: "form-input", value: formData.javaPath, onChange: (e) => updateFormData({ javaPath: e.target.value }), placeholder: "\u041F\u0443\u0442\u044C \u043A Java" })] }), _jsxs("div", { className: `form-group profile-screen-field ${isEditMode ? '' : 'profile-field-wide'}`, children: [_jsx("label", { className: "form-label", children: "\u0420\u0435\u0436\u0438\u043C \u044D\u043A\u0440\u0430\u043D\u0430" }), _jsx(CustomSelect, { options: [
                             { value: 'global', label: 'Как в настройках лаунчера' },
                             { value: 'on', label: 'Всегда полный экран' },
                             { value: 'off', label: 'Всегда оконный режим' }
-                        ], value: formData.fullscreenMode, onChange: (val) => updateFormData({ fullscreenMode: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0440\u0435\u0436\u0438\u043C" })] }), _jsxs("div", { className: "profile-form-actions", children: [_jsx("button", { className: "btn btn-primary", onClick: handleSubmit, children: submitLabel || (isEditMode ? 'Сохранить изменения' : 'Сохранить профиль') }), isEditMode && onCancel && (_jsx("button", { className: "btn btn-ghost", type: "button", onClick: onCancel, children: "\u0412\u044B\u0439\u0442\u0438 \u043A \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044E" }))] })] }));
+                        ], value: formData.fullscreenMode, onChange: (val) => updateFormData({ fullscreenMode: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0440\u0435\u0436\u0438\u043C" })] }), isEditMode && onOpenFolder && (_jsxs("div", { className: "form-group profile-folder-field", children: [_jsx("label", { className: "form-label", children: "\u0424\u0430\u0439\u043B\u044B \u043F\u0440\u043E\u0444\u0438\u043B\u044F" }), _jsxs("button", { type: "button", className: "outline-button profile-folder-button", onClick: onOpenFolder, children: [_jsx(Icon, { name: "folder" }), _jsx("span", { children: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043F\u043A\u0443 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" })] })] })), _jsxs("div", { className: "profile-form-actions", children: [_jsx("button", { className: "btn btn-primary", onClick: handleSubmit, children: submitLabel || (isEditMode ? 'Сохранить изменения' : 'Сохранить профиль') }), isEditMode && onCancel && (_jsx("button", { className: "btn btn-ghost", type: "button", onClick: onCancel, children: "\u0412\u044B\u0439\u0442\u0438 \u043A \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044E" }))] })] }));
+}
+function Notifications({ language, onError }) {
+    const reduceMotion = useReducedMotion();
+    const ease = [0.22, 1, 0.36, 1];
+    const transition = { duration: reduceMotion ? 0 : 0.22, ease };
+    const [open, setOpen] = useState(false);
+    const [logs, setLogs] = useState({ entries: [], hasLog: false, updatedAt: null });
+    const [loadError, setLoadError] = useState(false);
+    const [openingLog, setOpeningLog] = useState(false);
+    const [clearingLogs, setClearingLogs] = useState(false);
+    const [viewedAt, setViewedAt] = useState(0);
+    const container = useRef(null);
+    const trigger = useRef(null);
+    const clearing = useRef(false);
+    const logGeneration = useRef(0);
+    const t = (value) => translateUiText(value, language);
+    useEffect(() => {
+        let alive = true;
+        let refreshTimer = 0;
+        let pending = false;
+        const refresh = async () => {
+            if (pending || clearing.current)
+                return;
+            pending = true;
+            const generation = logGeneration.current;
+            try {
+                const next = await window.launcher.getRecentLogs();
+                if (!alive || generation !== logGeneration.current)
+                    return;
+                setLogs(next);
+                setLoadError(false);
+                if (open)
+                    setViewedAt(next.updatedAt || 0);
+            }
+            catch {
+                if (alive && generation === logGeneration.current)
+                    setLoadError(true);
+            }
+            finally {
+                pending = false;
+            }
+        };
+        const scheduleRefresh = () => {
+            if (refreshTimer)
+                return;
+            refreshTimer = window.setTimeout(() => { refreshTimer = 0; void refresh(); }, 300);
+        };
+        void refresh();
+        window.launcher.onLaunchProgress(scheduleRefresh);
+        window.launcher.onInstallProgress(scheduleRefresh);
+        const interval = open ? window.setInterval(() => { void refresh(); }, 2000) : 0;
+        return () => {
+            alive = false;
+            window.clearTimeout(refreshTimer);
+            window.clearInterval(interval);
+            window.launcher.removeLaunchProgress(scheduleRefresh);
+            window.launcher.removeInstallProgress(scheduleRefresh);
+        };
+    }, [open]);
+    useEffect(() => {
+        const panel = container.current?.querySelector('.notifications-panel');
+        if (panel) {
+            // AnimatePresence retains the closing dialog briefly. It must no longer
+            // intercept clicks, focus or screen-reader navigation during its exit.
+            panel.inert = !open;
+            panel.setAttribute('aria-hidden', String(!open));
+        }
+        if (!open)
+            return;
+        const outside = (event) => {
+            if (!container.current?.contains(event.target))
+                setOpen(false);
+        };
+        const keyboard = (event) => {
+            if (event.key === 'Escape') {
+                setOpen(false);
+                trigger.current?.focus();
+            }
+        };
+        document.addEventListener('mousedown', outside);
+        document.addEventListener('keydown', keyboard);
+        container.current?.querySelector('.notifications-close')?.focus();
+        return () => {
+            document.removeEventListener('mousedown', outside);
+            document.removeEventListener('keydown', keyboard);
+        };
+    }, [open]);
+    const openLatestLog = async () => {
+        if (openingLog || clearing.current)
+            return;
+        setOpeningLog(true);
+        try {
+            const result = await window.launcher.openLatestLog();
+            if (!result?.ok)
+                onError('Не удалось открыть последний лог');
+        }
+        catch {
+            onError('Не удалось открыть последний лог');
+        }
+        finally {
+            setOpeningLog(false);
+        }
+    };
+    const clearLogs = async () => {
+        if (clearing.current || openingLog)
+            return;
+        clearing.current = true;
+        logGeneration.current++;
+        setClearingLogs(true);
+        try {
+            const result = await window.launcher.clearLogs();
+            if (result.ok) {
+                setLogs({ entries: [], hasLog: false, updatedAt: null });
+                setViewedAt(0);
+                setLoadError(false);
+            }
+            else
+                onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.');
+            const next = await window.launcher.getRecentLogs();
+            setLogs(next);
+            setViewedAt(next.updatedAt || 0);
+        }
+        catch {
+            onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.');
+        }
+        finally {
+            clearing.current = false;
+            setClearingLogs(false);
+        }
+    };
+    return (_jsxs("div", { className: "notifications", ref: container, children: [_jsxs(motion.button, { ref: trigger, type: "button", className: `icon-button notifications-trigger ${open ? 'active' : ''}`, whileHover: reduceMotion ? undefined : { scale: 1.035 }, whileTap: reduceMotion ? undefined : { scale: 0.96 }, transition: transition, "aria-label": t('Уведомления'), title: t('Уведомления'), "aria-expanded": open, "aria-haspopup": "dialog", "aria-controls": "notifications-panel", onClick: () => { setViewedAt(logs.updatedAt || 0); setOpen(value => !value); }, children: [_jsx(Icon, { name: "bell" }), _jsx(AnimatePresence, { initial: false, children: logs.entries.length > 0 && (logs.updatedAt || 0) > viewedAt && _jsx(motion.span, { className: "notifications-dot", "aria-hidden": true, initial: { scale: 0 }, animate: { scale: 1 }, exit: { scale: 0 }, transition: transition }, "unread") })] }), _jsx(AnimatePresence, { children: open && (_jsxs(motion.section, { id: "notifications-panel", className: "notifications-panel", role: "dialog", "aria-label": t('Уведомления'), layout: "size", initial: reduceMotion ? false : { y: -8, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }, animate: { y: 0, scale: 1, clipPath: 'inset(0 0 0% 0 round 14px)' }, exit: reduceMotion ? {} : { y: -6, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }, transition: { ...transition, layout: transition }, style: { transformOrigin: 'top right' }, children: [_jsxs(motion.div, { layout: "position", transition: transition, className: "notifications-heading", children: [_jsxs("div", { className: "notifications-title", children: [_jsx("span", { className: "notifications-heading-icon", children: _jsx(Icon, { name: "bell" }) }), _jsxs("div", { children: [_jsx("strong", { children: t('Уведомления') }), _jsx("span", { children: t('Последние ошибки') })] })] }), _jsx("button", { type: "button", className: "icon-button notifications-close", "aria-label": t('Закрыть уведомления'), onClick: () => { setOpen(false); trigger.current?.focus(); }, children: "\u00D7" })] }), _jsx(motion.div, { layout: "size", transition: transition, className: "notifications-body", children: _jsx(AnimatePresence, { initial: false, mode: "popLayout", children: loadError ? _jsx(motion.p, { layout: "position", className: "notifications-empty", initial: reduceMotion ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: transition, children: t('Не удалось загрузить логи') }, "load-error")
+                                    : logs.entries.length === 0 ? _jsxs(motion.div, { layout: "position", className: "notifications-empty-state", initial: reduceMotion ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: transition, children: [_jsx("span", { className: "notifications-empty-icon", children: _jsx(Icon, { name: "bell" }) }), _jsx("p", { children: t('Уведомлений пока нет') })] }, "empty")
+                                        : _jsx(motion.ol, { layout: "position", layoutScroll: true, className: "notification-log-list", initial: reduceMotion ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: transition, children: _jsx(AnimatePresence, { initial: false, mode: "popLayout", children: logs.entries.map(entry => (_jsxs(motion.li, { layout: "position", className: `notification-log tone-${entry.tone}`, initial: reduceMotion ? false : { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6, scale: 0.98 }, transition: { ...transition, layout: transition }, children: [_jsxs("div", { className: "notification-log-header", children: [_jsx("span", { className: "notification-error-icon", children: _jsx(Icon, { name: "alert" }) }), _jsx("strong", { children: t('Minecraft завершился с ошибкой') })] }), _jsxs("div", { className: "notification-log-meta", children: [_jsxs("span", { className: "notification-profile-name", "data-no-translate": true, children: [entry.profileName || 'Minecraft', entry.version ? ` · ${entry.version}` : ''] }), _jsx("time", { dateTime: entry.timestamp, "data-no-translate": true, children: new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(entry.timestamp)) })] }), _jsx("p", { className: "notification-log-message", "data-no-translate": true, children: entry.message })] }, entry.id))) }) }, "records") }) }), _jsxs(motion.div, { layout: "position", transition: transition, className: "notifications-footer", children: [_jsx(AnimatePresence, { initial: false, mode: "popLayout", children: logs.hasLog && _jsxs(motion.button, { layout: "position", type: "button", className: "outline-button", onClick: openLatestLog, disabled: openingLog || clearingLogs, initial: reduceMotion ? false : { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -4 }, transition: transition, children: [_jsx(Icon, { name: "folder" }), _jsx("span", { children: t(openingLog ? 'Открытие...' : 'Открыть последний лог') })] }, "open-log") }), _jsxs(motion.button, { layout: "position", transition: transition, type: "button", className: "outline-button notifications-delete", onClick: clearLogs, disabled: clearingLogs || openingLog, children: [_jsx(Icon, { name: "trash" }), _jsx("span", { children: t(clearingLogs ? 'Удаление...' : 'Удалить логи') })] })] })] }, "notifications-panel")) })] }));
 }
 function buildRamOptions(totalGB, savedValues = []) {
     const commonValues = [2, 3, 4, 6, 8, 10, 12, 16, 24, 32, 48, 64];
@@ -1201,6 +1369,7 @@ const defaultSettings = {
     ram: 'auto',
     accent: 'red',
     fullscreen: false,
+    offlineLanCompatibility: 'auto',
     kuroBoost: true,
     kuroBoostPreset: 'ai',
     profileName: '',
@@ -1218,6 +1387,7 @@ function normalizeSettings(settings) {
         ram: next.ram || defaultSettings.ram,
         accent: normalizeAccent(next.accent),
         fullscreen: Boolean(next.fullscreen),
+        offlineLanCompatibility: ['auto', 'enabled', 'disabled'].includes(next.offlineLanCompatibility || '') ? next.offlineLanCompatibility : 'auto',
         kuroBoost: next.kuroBoost !== false,
         kuroBoostPreset: 'ai',
         profileName: normalizeProfileText(next.profileName, 32),
@@ -1227,28 +1397,28 @@ function normalizeSettings(settings) {
 }
 const newsItems = [
     {
-        title: 'KuroLauncher 0.5.0 вышел',
+        title: 'KuroLauncher 0.5.1 вышел',
         tag: 'Обновление',
-        date: '2026-09-16',
+        date: '2026-12-04',
         icon: 'spark',
         image: newsUpdateArtwork,
-        body: 'В 0.5.0 добавлен центр управления сборкой, поиск установленных дополнений и исправлена установка модпаков с CurseForge.'
+        body: 'Новый логотип в стиле iOS, единые чёткие иконки в Windows и лаунчере, обновлённый установщик и английский README.'
     },
     {
-        title: 'Менеджер дополнений стал удобнее',
-        tag: 'Модпаки',
-        date: '2026-09-16',
-        icon: 'mods',
+        title: 'Уведомления о вылетах',
+        tag: 'Обновление',
+        date: '2026-12-04',
+        icon: 'bell',
         image: newsReleaseArtwork,
-        body: 'Добавлен поиск по скачанным модам, ресурспакам и шейдерам внутри выбранной сборки, плюс быстрый переход к установке новых дополнений.'
+        body: 'Один вылет — одна запись. Плавные анимации, непрозрачное окно в цветах темы, открытие последнего лога и полная очистка истории.'
     },
     {
-        title: 'Интерфейс стал ровнее',
+        title: 'Скины и профили под контролем',
         tag: 'Интерфейс',
-        date: '2026-09-16',
+        date: '2026-12-04',
         icon: 'refresh',
         image: newsBoostArtwork,
-        body: 'Подсветка, темы, акценты, логотип и блоки мастерской выровнены, чтобы лаунчер выглядел стабильнее на разных шрифтах и темах.'
+        body: 'Удаление скина убирает CustomSkinLoader без повторной установки. Исправлены ник и UUID локального аккаунта, выровнены настройки и добавлено открытие папки профиля.'
     }
 ];
 function App() {
@@ -1264,6 +1434,7 @@ function App() {
     const [auth, setAuth] = useState({ email: '', loggedIn: false });
     const [loginState, setLoginState] = useState({ email: '', password: '' });
     const [registerMode, setRegisterMode] = useState(false);
+    const [authBusy, setAuthBusy] = useState(false);
     const [activeHeroIndex, setActiveHeroIndex] = useState(0);
     const [heroAutoplayResetKey, setHeroAutoplayResetKey] = useState(0);
     const [installingVersion, setInstallingVersion] = useState(null);
@@ -1319,6 +1490,7 @@ function App() {
     const [skinModel, setSkinModel] = useState('classic');
     const [profileSkinUrl, setProfileSkinUrl] = useState(defaultSteveSkinUrl);
     const [skinUploading, setSkinUploading] = useState(false);
+    const [skinDeleting, setSkinDeleting] = useState(false);
     const [confirmDialog, setConfirmDialog] = useState(null);
     const [userMenuOpen, setUserMenuOpen] = useState(false);
     const appRootRef = useRef(null);
@@ -1326,6 +1498,7 @@ function App() {
     const modrinthBrowserRef = useRef(null);
     const modrinthSearchInputRef = useRef(null);
     const fileInputRef = useRef(null);
+    const skinReadRequestRef = useRef(0);
     const skinViewerContainerRef = useRef(null);
     const viewerRef = useRef(null);
     const viewerIdRef = useRef(0);
@@ -1559,9 +1732,13 @@ function App() {
         return initials ? initials.slice(0, 2) : 'GU';
     }, [auth.email, launcherProfileName]);
     useEffect(() => {
+        let alive = true;
         async function syncProfileSkin() {
+            skinReadRequestRef.current++;
             setSkinFile(null);
             setSkinDataUrl(null);
+            if (fileInputRef.current)
+                fileInputRef.current.value = '';
             if (!activeProfile) {
                 setSkinModel('classic');
                 setProfileSkinUrl(defaultSteveSkinUrl);
@@ -1570,6 +1747,8 @@ function App() {
             setSkinModel(activeProfile.skin?.model === 'slim' ? 'slim' : 'classic');
             try {
                 const url = await window.launcher.getSkinUrl(activeProfile.id);
+                if (!alive)
+                    return;
                 if (url) {
                     setProfileSkinUrl(url);
                 }
@@ -1581,6 +1760,8 @@ function App() {
                 }
             }
             catch (e) {
+                if (!alive)
+                    return;
                 if (activeProfile.skin?.url) {
                     setProfileSkinUrl(activeProfile.skin.url);
                 }
@@ -1590,6 +1771,7 @@ function App() {
             }
         }
         syncProfileSkin();
+        return () => { alive = false; };
     }, [activeProfile, defaultSteveSkinUrl]);
     // Close user menu when clicking outside
     useEffect(() => {
@@ -2540,17 +2722,83 @@ function App() {
             setStatus(`Ошибка удаления профиля: ${error?.message || 'проверьте доступ'}`);
         }
     }
+    async function handleDeleteSkin() {
+        if (!selectedProfile || skinUploading || skinDeleting)
+            return;
+        const profileId = selectedProfile;
+        const profile = profiles.find(item => item.id === profileId);
+        if (!profile)
+            return;
+        const sharedFolder = profiles.some(other => other.id !== profileId && (other.modpackPath || '') === (profile.modpackPath || ''));
+        const message = translateUiText('Удалить скин и CustomSkinLoader из папки этого профиля? Мод больше не будет устанавливаться автоматически.', launcherLanguage)
+            + (sharedFolder ? ` ${translateUiText('Другие профили с этой же папкой игры тоже останутся без мода.', launcherLanguage)}` : '');
+        if (!await showConfirm(message))
+            return;
+        setSkinDeleting(true);
+        try {
+            const result = await window.launcher.deleteSkin(profileId);
+            if (!result.ok) {
+                showAlert(result.error === 'game_running' ? 'Закройте Minecraft перед удалением скина.' : 'Не удалось удалить скин. Закройте Minecraft и попробуйте снова.');
+            }
+            else {
+                setStatus('Скин и мод удалены. Автоустановка CustomSkinLoader отключена.');
+            }
+            await loadState();
+            if (result.ok) {
+                setSkinFile(null);
+                setSkinDataUrl(null);
+                setSkinModel('classic');
+                setProfileSkinUrl(defaultSteveSkinUrl);
+                if (fileInputRef.current)
+                    fileInputRef.current.value = '';
+            }
+        }
+        catch (error) {
+            console.error('Delete skin error', error);
+            showAlert('Не удалось удалить скин. Закройте Minecraft и попробуйте снова.');
+        }
+        finally {
+            setSkinDeleting(false);
+        }
+    }
     async function handleLogin() {
-        const result = registerMode
-            ? await window.launcher.registerUser(loginState.email, loginState.password)
-            : await window.launcher.loginUser(loginState.email, loginState.password);
-        setAuth({ email: result.email, loggedIn: result.loggedIn });
-        setStatus(result.message);
+        if (authBusy)
+            return;
+        setAuthBusy(true);
+        try {
+            const result = registerMode
+                ? await window.launcher.registerUser(loginState.email, loginState.password)
+                : await window.launcher.loginUser(loginState.email, loginState.password);
+            if (result.ok) {
+                setAuth(await window.launcher.getAuthState());
+                setLoginState((current) => ({ ...current, password: '' }));
+                setRegisterMode(false);
+            }
+            setStatus(result.message, result.ok ? 'success' : 'error');
+        }
+        catch {
+            setStatus('Ошибка входа', 'error');
+        }
+        finally {
+            setAuthBusy(false);
+        }
     }
     async function handleLogout() {
-        await window.launcher.logoutUser();
-        setAuth({ email: '', loggedIn: false });
-        setStatus('Вы вышли из аккаунта');
+        if (authBusy)
+            return;
+        setAuthBusy(true);
+        try {
+            await window.launcher.logoutUser();
+            setAuth(await window.launcher.getAuthState());
+            setLoginState((current) => ({ ...current, password: '' }));
+            setStatus('Вы вышли из аккаунта');
+        }
+        catch {
+            setStatus('Ошибка выхода из аккаунта', 'error');
+        }
+        finally {
+            setAuthBusy(false);
+        }
     }
     function handleAvatarUpload(event) {
         const file = event.target.files?.[0];
@@ -2606,6 +2854,19 @@ function App() {
             console.error('Ошибка автосохранения настроек', error);
         });
     }, [settings, settingsLoaded]);
+    async function handleOpenProfileFolder(profileId) {
+        try {
+            const result = await window.launcher.openProfileFolder(profileId);
+            if (!result?.ok) {
+                showAlert('Не удалось открыть папку профиля');
+                return;
+            }
+            setStatus('Папка профиля открыта');
+        }
+        catch {
+            showAlert('Не удалось открыть папку профиля');
+        }
+    }
     const themeClass = settings.theme === 'light' ? 'theme-light' : 'theme-dark';
     const accentColor = normalizeAccent(settings.accent);
     useEffect(() => {
@@ -2682,19 +2943,24 @@ function App() {
     }, [activeTab, activeHeroIndex, heroAutoplayResetKey, heroSlides.length]);
     return (_jsxs("div", { className: "app-shell", ref: appRootRef, children: [_jsx("div", { className: "live-bg" }), _jsx("div", { className: "noise-overlay" }), _jsxs("div", { className: "titlebar", children: [_jsx("div", { className: "titlebar-title", children: "KuroLauncher" }), _jsxs("div", { className: "titlebar-controls", children: [_jsx("button", { type: "button", className: "titlebar-btn", onMouseUp: createTitlebarMouseHandler(handleMinimize), "aria-label": "Minimize", children: _jsx("svg", { viewBox: "0 0 12 2", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: _jsx("rect", { x: "0", y: "0", width: "12", height: "2", rx: "1", fill: "currentColor" }) }) }), _jsx("button", { type: "button", className: "titlebar-btn", onMouseUp: createTitlebarMouseHandler(() => {
                                     void handleToggleMax();
-                                }), "aria-label": "Maximize", children: isMaximized ? (_jsxs("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: [_jsx("rect", { x: "3", y: "6", width: "14", height: "12", stroke: "currentColor", strokeWidth: "1.6", rx: "1" }), _jsx("path", { d: "M7 6V4h10v10h-2", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" })] })) : (_jsx("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: _jsx("rect", { x: "4", y: "4", width: "16", height: "16", stroke: "currentColor", strokeWidth: "1.6", rx: "1" }) })) }), _jsx("button", { type: "button", className: "titlebar-btn", onMouseUp: createTitlebarMouseHandler(handleClose), "aria-label": "Close", children: _jsx("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: _jsx("path", { d: "M4 4l16 16M20 4L4 20", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }) })] })] }), _jsxs("aside", { className: "launcher-sidebar glass-panel", children: [_jsxs("div", { className: "sidebar-brand", children: [_jsx("img", { src: logoIcon, alt: "KuroLauncher", className: "sidebar-logo" }), _jsxs("div", { className: "sidebar-brand-copy", children: [_jsx("div", { className: "sidebar-title", children: "KuroLauncher" }), _jsxs("div", { className: "sidebar-version", children: ["v", APP_VERSION] })] })] }), _jsx("nav", { className: "nav-bar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u0430\u044F \u043D\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044F", children: tabs.map((tab) => (_jsxs("button", { className: `nav-button ${activeTab === tab.id ? 'active' : ''}`, onClick: () => setActiveTab(tab.id), "aria-label": tab.label, children: [_jsx(Icon, { name: tab.icon }), _jsx("span", { children: tab.label })] }, tab.id))) }), _jsx("div", { className: "sidebar-spacer" }), _jsxs("div", { className: "sidebar-profile-card", children: [_jsxs("div", { className: "sidebar-profile-main", children: [_jsx("button", { className: `user-avatar ${launcherAvatar ? 'has-image' : ''}`, onClick: () => setActiveTab('Settings'), "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", children: launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : userInitials }), _jsxs("div", { className: "user-info", children: [_jsx("div", { className: "user-name", children: launcherProfileName }), _jsx("div", { className: "user-email", children: launcherProfileSubtitle })] })] }), auth.loggedIn ? (_jsx("button", { className: "outline-button sidebar-wide-button", onClick: handleLogout, children: "\u0412\u044B\u0439\u0442\u0438" })) : (_jsxs("button", { className: "outline-button sidebar-wide-button", onClick: () => setActiveTab('Settings'), children: [_jsx(Icon, { name: "user" }), "\u0412\u043E\u0439\u0442\u0438"] }))] }), _jsxs("button", { type: "button", className: `boost-card ${kuroBoostEnabled ? 'active' : ''}`, onClick: () => setKuroBoost(!kuroBoostEnabled), "aria-pressed": kuroBoostEnabled, title: "KuroBoost \u043E\u043F\u0442\u0438\u043C\u0438\u0437\u0438\u0440\u0443\u0435\u0442 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B Minecraft \u0438 Java \u043F\u0435\u0440\u0435\u0434 \u0437\u0430\u043F\u0443\u0441\u043A\u043E\u043C \u043F\u0440\u043E\u0444\u0438\u043B\u044F.", children: [_jsxs("div", { className: "boost-head", children: [_jsx(Icon, { name: "shield" }), _jsxs("div", { children: [_jsx("div", { className: "boost-title", children: "KuroBoost" }), _jsx("div", { className: "boost-text", children: "AI-\u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0437\u0430\u043F\u0443\u0441\u043A\u0430" })] })] }), _jsxs("div", { className: "boost-toggle", children: [_jsx("span", { children: kuroBoostEnabled ? 'Вкл' : 'Выкл' }), _jsx("span", { className: `toggle-pill ${kuroBoostEnabled ? 'active' : ''}`, children: _jsx("span", { className: "toggle-thumb" }) })] })] })] }), _jsxs("div", { className: "workspace-shell", children: [_jsxs("div", { className: "header glass-panel", children: [_jsx("div", { className: "header-left", children: _jsxs("div", { className: `header-status tone-${statusTone} ${isBusy ? 'loading' : ''}`, title: status, role: "status", children: [_jsx("span", { className: "status-dot" }), _jsx("span", { className: "header-status-text", children: status })] }) }), _jsxs("label", { className: "top-search", children: [_jsx(Icon, { name: "search" }), _jsx("input", { value: versionSearch, onChange: (e) => {
+                                }), "aria-label": "Maximize", children: isMaximized ? (_jsxs("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: [_jsx("rect", { x: "3", y: "6", width: "14", height: "12", stroke: "currentColor", strokeWidth: "1.6", rx: "1" }), _jsx("path", { d: "M7 6V4h10v10h-2", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" })] })) : (_jsx("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: _jsx("rect", { x: "4", y: "4", width: "16", height: "16", stroke: "currentColor", strokeWidth: "1.6", rx: "1" }) })) }), _jsx("button", { type: "button", className: "titlebar-btn", onMouseUp: createTitlebarMouseHandler(handleClose), "aria-label": "Close", children: _jsx("svg", { viewBox: "0 0 24 24", xmlns: "http://www.w3.org/2000/svg", fill: "none", children: _jsx("path", { d: "M4 4l16 16M20 4L4 20", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }) }) })] })] }), _jsxs("aside", { className: "launcher-sidebar glass-panel", children: [_jsxs("div", { className: "sidebar-brand", children: [_jsx("img", { src: logoIcon, alt: "KuroLauncher", className: "sidebar-logo", width: "52", height: "52" }), _jsxs("div", { className: "sidebar-brand-copy", children: [_jsx("div", { className: "sidebar-title", children: "KuroLauncher" }), _jsxs("div", { className: "sidebar-version", children: ["v", APP_VERSION] })] })] }), _jsx("nav", { className: "nav-bar", "aria-label": "\u0413\u043B\u0430\u0432\u043D\u0430\u044F \u043D\u0430\u0432\u0438\u0433\u0430\u0446\u0438\u044F", children: tabs.map((tab) => (_jsxs("button", { className: `nav-button ${activeTab === tab.id ? 'active' : ''}`, onClick: () => setActiveTab(tab.id), "aria-label": tab.label, children: [_jsx(Icon, { name: tab.icon }), _jsx("span", { children: tab.label })] }, tab.id))) }), _jsx("div", { className: "sidebar-spacer" }), _jsxs("div", { className: "sidebar-profile-card", children: [_jsxs("div", { className: "sidebar-profile-main", children: [_jsx("button", { className: `user-avatar ${launcherAvatar ? 'has-image' : ''}`, onClick: () => setActiveTab('Settings'), "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", children: launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : userInitials }), _jsxs("div", { className: "user-info", children: [_jsx("div", { className: "user-name", children: launcherProfileName }), _jsx("div", { className: "user-email", children: launcherProfileSubtitle })] })] }), auth.loggedIn ? (_jsx("button", { className: "outline-button sidebar-wide-button", onClick: handleLogout, children: "\u0412\u044B\u0439\u0442\u0438" })) : (_jsxs("button", { className: "outline-button sidebar-wide-button", onClick: () => setActiveTab('Settings'), children: [_jsx(Icon, { name: "user" }), "\u0412\u043E\u0439\u0442\u0438"] }))] }), _jsxs("button", { type: "button", className: `boost-card ${kuroBoostEnabled ? 'active' : ''}`, onClick: () => setKuroBoost(!kuroBoostEnabled), "aria-pressed": kuroBoostEnabled, title: "KuroBoost \u043E\u043F\u0442\u0438\u043C\u0438\u0437\u0438\u0440\u0443\u0435\u0442 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B Minecraft \u0438 Java \u043F\u0435\u0440\u0435\u0434 \u0437\u0430\u043F\u0443\u0441\u043A\u043E\u043C \u043F\u0440\u043E\u0444\u0438\u043B\u044F.", children: [_jsxs("div", { className: "boost-head", children: [_jsx(Icon, { name: "shield" }), _jsxs("div", { children: [_jsx("div", { className: "boost-title", children: "KuroBoost" }), _jsx("div", { className: "boost-text", children: "AI-\u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0437\u0430\u043F\u0443\u0441\u043A\u0430" })] })] }), _jsxs("div", { className: "boost-toggle", children: [_jsx("span", { children: kuroBoostEnabled ? 'Вкл' : 'Выкл' }), _jsx("span", { className: `toggle-pill ${kuroBoostEnabled ? 'active' : ''}`, children: _jsx("span", { className: "toggle-thumb" }) })] })] })] }), _jsxs("div", { className: "workspace-shell", children: [_jsxs("div", { className: "header glass-panel", children: [_jsx("div", { className: "header-left", children: _jsxs("div", { className: `header-status tone-${statusTone} ${isBusy ? 'loading' : ''}`, title: status, role: "status", children: [_jsx("span", { className: "status-dot" }), _jsx("span", { className: "header-status-text", children: status })] }) }), _jsxs("label", { className: "top-search", children: [_jsx(Icon, { name: "search" }), _jsx("input", { value: versionSearch, onChange: (e) => {
                                             setVersionSearch(e.target.value);
                                             setCurrentPage(1);
                                             setActiveTab('Versions');
-                                        }, placeholder: "\u041F\u043E\u0438\u0441\u043A \u0432\u0435\u0440\u0441\u0438\u0438..." })] })] }), progressInfo && (isBusy || statusTone === 'error') && (_jsxs("div", { className: `progress-panel tone-${statusTone}`, role: statusTone === 'error' ? 'alert' : 'status', children: [_jsx("div", { className: "progress-label", children: progressInfo.label }), isBusy && _jsx("div", { className: "progress-bar", children: _jsx("div", { className: "progress-bar-fill", style: { width: progressInfo.total ? `${Math.min(100, Math.round((progressInfo.current ?? 0) / progressInfo.total * 100))}%` : '100%' } }) })] })), _jsxs("main", { className: `content ${activeTab === 'Settings' ? 'settings-content' : ''}`, children: [activeTab === 'Skins' && (_jsx("section", { className: "skins-grid", children: _jsxs("div", { className: "panel panel large", children: [_jsx("div", { className: "panel-title", children: "\u0421\u043A\u0438\u043D\u044B" }), _jsxs("div", { className: "form-grid", children: [_jsxs("label", { children: ["\u041F\u0440\u043E\u0444\u0438\u043B\u044C", _jsx("div", { style: { marginTop: 8 }, children: _jsx(CustomSelect, { options: [{ value: '', label: 'Выберите профиль' }, ...profiles.map(p => ({ value: p.id, label: p.name || p.id }))], value: selectedProfile || '', onChange: (val) => setSelectedProfile(val), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }) })] }), _jsxs("label", { children: ["\u041C\u043E\u0434\u0435\u043B\u044C", _jsxs("div", { style: { marginTop: 8, display: 'flex', gap: 8 }, children: [_jsxs("label", { style: { display: 'flex', alignItems: 'center', gap: 6 }, children: [_jsx("input", { type: "radio", name: "skinModel", checked: skinModel === 'classic', onChange: () => setSkinModel('classic') }), " \u041E\u0431\u044B\u0447\u043D\u044B\u0439"] }), _jsxs("label", { style: { display: 'flex', alignItems: 'center', gap: 6 }, children: [_jsx("input", { type: "radio", name: "skinModel", checked: skinModel === 'slim', onChange: () => setSkinModel('slim') }), " \u0421\u043B\u0438\u043C"] })] })] }), _jsxs("label", { children: ["\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0441\u043A\u0438\u043D (PNG)", _jsxs("div", { className: "skin-file-row", style: { marginTop: 8 }, children: [_jsx("input", { ref: fileInputRef, type: "file", accept: "image/png", style: { display: 'none' }, onChange: (e) => {
+                                        }, placeholder: "\u041F\u043E\u0438\u0441\u043A \u0432\u0435\u0440\u0441\u0438\u0438..." })] }), _jsx(Notifications, { language: launcherLanguage, onError: showAlert })] }), progressInfo && (isBusy || statusTone === 'error') && (_jsxs("div", { className: `progress-panel tone-${statusTone}`, role: statusTone === 'error' ? 'alert' : 'status', children: [_jsx("div", { className: "progress-label", children: progressInfo.label }), isBusy && _jsx("div", { className: "progress-bar", children: _jsx("div", { className: "progress-bar-fill", style: { width: progressInfo.total ? `${Math.min(100, Math.round((progressInfo.current ?? 0) / progressInfo.total * 100))}%` : '100%' } }) })] })), _jsxs("main", { className: `content ${activeTab === 'Settings' ? 'settings-content' : ''}`, children: [activeTab === 'Skins' && (_jsx("section", { className: "skins-grid", children: _jsxs("div", { className: "panel large skins-panel", children: [_jsx("div", { className: "panel-title", children: "\u0421\u043A\u0438\u043D\u044B" }), _jsxs("div", { className: "form-grid skins-form-grid", children: [_jsxs("label", { className: "skin-profile-field", children: ["\u041F\u0440\u043E\u0444\u0438\u043B\u044C", _jsx("div", { children: _jsx(CustomSelect, { options: [{ value: '', label: 'Выберите профиль' }, ...profiles.map(p => ({ value: p.id, label: p.name || p.id }))], value: selectedProfile || '', disabled: skinUploading || skinDeleting, onChange: (val) => setSelectedProfile(val), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }) })] }), _jsxs("fieldset", { className: "skin-model-field", children: [_jsx("legend", { children: "\u041C\u043E\u0434\u0435\u043B\u044C" }), _jsxs("div", { className: "skin-model-options", children: [_jsxs("label", { className: skinModel === 'classic' ? 'selected' : '', children: [_jsx("input", { type: "radio", name: "skinModel", checked: skinModel === 'classic', disabled: skinUploading || skinDeleting, onChange: () => setSkinModel('classic') }), _jsx("span", { children: "\u041E\u0431\u044B\u0447\u043D\u044B\u0439" })] }), _jsxs("label", { className: skinModel === 'slim' ? 'selected' : '', children: [_jsx("input", { type: "radio", name: "skinModel", checked: skinModel === 'slim', disabled: skinUploading || skinDeleting, onChange: () => setSkinModel('slim') }), _jsx("span", { children: "\u0421\u043B\u0438\u043C" })] })] })] }), _jsxs("label", { className: "skin-upload-field", children: ["\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0441\u043A\u0438\u043D (PNG)", _jsxs("div", { className: "skin-file-row", children: [_jsx("input", { ref: fileInputRef, type: "file", accept: "image/png", disabled: skinUploading || skinDeleting, style: { display: 'none' }, onChange: (e) => {
                                                                         const f = e.target.files && e.target.files[0];
                                                                         if (!f)
                                                                             return;
                                                                         setSkinFile(f);
+                                                                        setSkinDataUrl(null);
+                                                                        const requestId = ++skinReadRequestRef.current;
                                                                         const reader = new FileReader();
-                                                                        reader.onload = () => setSkinDataUrl(String(reader.result));
+                                                                        reader.onload = () => {
+                                                                            if (requestId === skinReadRequestRef.current)
+                                                                                setSkinDataUrl(String(reader.result));
+                                                                        };
                                                                         reader.readAsDataURL(f);
-                                                                    } }), _jsx("button", { className: "btn btn-secondary", onClick: () => fileInputRef.current?.click(), children: "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B" }), _jsx("span", { className: "small-text", children: skinFile?.name || '' })] })] }), _jsxs("div", { className: "skin-preview-section", children: [_jsx("div", { className: "panel-subtitle", children: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440" }), _jsxs("div", { className: "skin-preview-row", children: [_jsx("div", { className: "skin-preview-box", children: _jsx("div", { ref: skinViewerContainerRef, className: "skin-preview-canvas" }) }), _jsxs("div", { className: "skin-preview-controls", children: [_jsxs("div", { className: "skin-preview-actions", children: [_jsx("button", { className: "button", disabled: !selectedProfile || (!skinDataUrl && profileSkinUrl === defaultSteveSkinUrl) || skinUploading, onClick: async () => {
+                                                                    } }), _jsx("button", { type: "button", className: "btn btn-secondary", disabled: !selectedProfile || skinUploading || skinDeleting, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B", onClick: () => fileInputRef.current?.click(), children: "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0444\u0430\u0439\u043B" }), skinFile && _jsx("span", { className: "small-text", title: skinFile.name, "data-no-translate": true, children: skinFile.name })] })] }), _jsxs("div", { className: "skin-preview-section", children: [_jsx("div", { className: "panel-subtitle", children: "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440" }), _jsxs("div", { className: "skin-preview-row", children: [_jsx("div", { className: "skin-preview-box", children: _jsx("div", { ref: skinViewerContainerRef, className: "skin-preview-canvas", role: "img", "aria-label": "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440" }) }), _jsxs("div", { className: "skin-preview-controls", children: [_jsxs("div", { className: "skin-preview-actions", children: [_jsx("button", { className: "button", disabled: !selectedProfile || (!!skinFile && !skinDataUrl) || (!skinDataUrl && profileSkinUrl === defaultSteveSkinUrl) || skinUploading || skinDeleting, onClick: async () => {
                                                                                         if (!selectedProfile)
                                                                                             return;
                                                                                         setSkinUploading(true);
@@ -2725,6 +2991,8 @@ function App() {
                                                                                             setProfileSkinUrl(updatedProfile.skin.url || defaultSteveSkinUrl);
                                                                                             setSkinFile(null);
                                                                                             setSkinDataUrl(null);
+                                                                                            if (fileInputRef.current)
+                                                                                                fileInputRef.current.value = '';
                                                                                             if (res.customSkinLoader?.ok === false) {
                                                                                                 showAlert(`Скин сохранён, но CustomSkinLoader не подключился: ${res.customSkinLoader.error || 'проверьте соединение'}`);
                                                                                             }
@@ -2742,10 +3010,13 @@ function App() {
                                                                                         finally {
                                                                                             setSkinUploading(false);
                                                                                         }
-                                                                                    }, children: skinUploading ? 'Сохранение...' : 'Сохранить скин' }), _jsx("button", { className: "btn btn-secondary", onClick: () => {
-                                                                                        setSkinFile(null);
-                                                                                        setSkinDataUrl(null);
-                                                                                    }, children: "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C" })] }), _jsx("div", { className: "hint", children: "\u0421\u043A\u0438\u043D\u044B \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F \u0432 \u0438\u0433\u0440\u0435 \u0447\u0435\u0440\u0435\u0437 CustomSkinLoader. \u0414\u043B\u044F \u0440\u0430\u0431\u043E\u0442\u044B \u043D\u0443\u0436\u0435\u043D \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0441 \u043C\u043E\u0434\u043B\u043E\u0430\u0434\u0435\u0440\u043E\u043C: Forge, Fabric, Quilt \u0438\u043B\u0438 NeoForge; \u043D\u0430 Vanilla \u0441\u043A\u0438\u043D \u043E\u0441\u0442\u0430\u043D\u0435\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0432 \u043F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0435." })] })] })] })] })] }) })), activeTab === 'Dashboard' && (_jsxs("section", { className: "dashboard-grid dashboard-modern", children: [_jsxs("div", { className: "dashboard-main-column", children: [_jsxs(motion.section, { className: "hero-card hero-carousel-card", initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45 }, children: [_jsx(AnimatePresence, { initial: false, children: _jsx(motion.div, { className: "hero-slide-bg", style: { '--hero-image': `url(${activeHeroSlide.image})` }, initial: { opacity: 0, scale: 1.045, x: 18 }, animate: { opacity: 1, scale: 1, x: 0 }, exit: { opacity: 0, scale: 1.025, x: -16 }, transition: { duration: 0.85, ease: [0.22, 1, 0.36, 1] }, "aria-hidden": "true" }, `${activeHeroSlide.id}-background`) }), _jsx("button", { type: "button", className: "hero-nav hero-nav-prev", onClick: () => changeHeroSlide((index) => index - 1), "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", title: "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", children: _jsx(Icon, { name: "chevron" }) }), _jsx("button", { type: "button", className: "hero-nav hero-nav-next", onClick: () => changeHeroSlide((index) => index + 1), "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", title: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", children: _jsx(Icon, { name: "chevron" }) }), _jsxs("div", { className: "hero-content-stack", children: [_jsx("div", { className: "hero-height-reference", "aria-hidden": "true", children: heroSlides.map((slide) => (_jsx("div", { className: "hero-copy", children: renderHeroContent(slide, true) }, slide.id))) }), _jsx(AnimatePresence, { mode: "wait", initial: false, children: _jsx(motion.div, { className: "hero-copy", initial: { opacity: 0, x: 24, filter: 'blur(8px)' }, animate: { opacity: 1, x: 0, filter: 'blur(0px)' }, exit: { opacity: 0, x: -18, filter: 'blur(8px)' }, transition: { duration: 0.46, ease: [0.22, 1, 0.36, 1] }, children: renderHeroContent(activeHeroSlide) }, activeHeroSlide.id) })] }), _jsx("div", { className: "hero-progress", "aria-hidden": "true", children: _jsx("span", {}) }, `${activeHeroSlide.id}-${heroAutoplayResetKey}`), _jsxs("div", { className: "hero-dots", "aria-label": "\u041D\u043E\u0432\u043E\u0441\u0442\u0438 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u043E\u043C \u044D\u043A\u0440\u0430\u043D\u0435", style: { '--dot-offset': `${activeHeroIndex * 38}px` }, children: [_jsx("span", { className: "hero-dot-glider", "aria-hidden": "true" }), heroSlides.map((slide, index) => (_jsx("button", { type: "button", className: index === activeHeroIndex ? 'active' : '', onClick: () => changeHeroSlide(index), "aria-label": `Открыть новость: ${slide.title}`, "aria-current": index === activeHeroIndex ? 'true' : undefined }, slide.id)))] })] }), _jsxs("div", { className: "section-heading", children: [_jsxs("div", { children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u041D\u043E\u0432\u043E\u0441\u0442\u0438 \u0438 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F" })] }), _jsx("button", { className: "icon-button", onClick: loadMeta, title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u0438", children: _jsx(Icon, { name: "refresh" }) })] }), _jsx("div", { className: "news-grid", children: dashboardNewsItems.map((item, index) => (_jsxs(motion.article, { className: `news-card rich-news-card news-card-${index + 1}`, style: { '--news-image': `url(${item.image})` }, initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, delay: index * 0.08 }, children: [_jsxs("div", { className: "news-media", children: [_jsx(Icon, { name: item.icon }), _jsx("span", { children: item.tag })] }), _jsxs("div", { className: "news-content", children: [_jsx("h3", { children: item.title }), _jsx("p", { children: item.body }), _jsx("span", { children: formatModrinthDate(item.date, launcherLanguage, 'long') })] })] }, item.title))) }), _jsx("div", { className: "section-heading quick-heading", children: _jsxs("div", { children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F" })] }) }), _jsxs("div", { className: "quick-grid", children: [_jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Profiles'), children: [_jsx("span", { className: "quick-icon red", children: _jsx(Icon, { name: "folder" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u0438" }), _jsx("small", { children: "\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043F\u0440\u043E\u0444\u0438\u043B\u0435\u0439" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Mods'), children: [_jsx("span", { className: "quick-icon dark-red", children: _jsx(Icon, { name: "mods" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041C\u043E\u0434\u044B" }), _jsx("small", { children: "\u041C\u043E\u0434\u043F\u0430\u043A\u0438, \u0440\u0435\u0441\u0443\u0440\u0441\u044B \u0438 \u0448\u0435\u0439\u0434\u0435\u0440\u044B" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Skins'), children: [_jsx("span", { className: "quick-icon wine", children: _jsx(Icon, { name: "shirt" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u0421\u043A\u0438\u043D\u044B" }), _jsx("small", { children: "\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430 \u0441\u043A\u0438\u043D\u043E\u0432 \u0438 \u043F\u043B\u0430\u0449\u0435\u0439" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Settings'), children: [_jsx("span", { className: "quick-icon ember", children: _jsx(Icon, { name: "settings" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" }), _jsx("small", { children: "Java, RAM \u0438 \u0437\u0430\u043F\u0443\u0441\u043A" })] })] })] })] }), _jsxs("aside", { className: "dashboard-side-column", children: [_jsxs("section", { className: "side-widget profile-widget", children: [_jsxs("div", { className: "widget-title-row", children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u0412\u0430\u0448 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }), _jsx("button", { className: "icon-button", onClick: () => setActiveTab('Settings'), title: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438", children: _jsx(Icon, { name: "settings" }) })] }), _jsxs("div", { className: "profile-widget-body", children: [_jsx("button", { className: `user-avatar big-avatar ${launcherAvatar ? 'has-image' : ''}`, onClick: () => setActiveTab('Settings'), "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", children: launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : userInitials }), _jsxs("div", { children: [_jsx("div", { className: "user-name", children: launcherProfileName }), _jsx("div", { className: "user-email", children: launcherProfileSubtitle })] })] }), _jsxs("button", { className: "outline-button sidebar-wide-button", onClick: () => setActiveTab(auth.loggedIn ? 'Profiles' : 'Settings'), children: [_jsx(Icon, { name: auth.loggedIn ? 'profiles' : 'user' }), auth.loggedIn ? 'Мои профили' : 'Войти в аккаунт'] })] }), _jsxs("section", { className: "side-widget friends-widget", children: [_jsxs("div", { className: "widget-title-row", children: [_jsx("h2", { children: "\u0414\u0440\u0443\u0437\u044C\u044F" }), _jsx("span", { className: "online-label", children: "0 \u043E\u043D\u043B\u0430\u0439\u043D" })] }), _jsxs("div", { className: "empty-friends", children: [_jsx(Icon, { name: "friends" }), _jsx("p", { children: "\u0412\u043E\u0439\u0434\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u0432\u0438\u0434\u0435\u0442\u044C \u0441\u0442\u0430\u0442\u0443\u0441 \u0434\u0440\u0443\u0437\u0435\u0439 \u0438 \u0438\u0433\u0440\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435." })] })] }), _jsxs("section", { className: "side-widget stats-widget", children: [_jsx("div", { className: "widget-title-row", children: _jsx("h2", { children: "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430" }) }), _jsxs("div", { className: "stats-grid compact-stats", children: [_jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "\u0412\u0435\u0440\u0441\u0438\u0439 \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E" }), _jsx("span", { className: "stat-value", children: installed.length })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: `${Math.min(100, installed.length * 10)}%` }, transition: { duration: 1, delay: 0.2 } }) })] }), _jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u0435\u0439" }), _jsx("span", { className: "stat-value", children: profiles.length })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: `${Math.min(100, profiles.length * 20)}%` }, transition: { duration: 1, delay: 0.4 } }) })] }), _jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "RAM \u0441\u0438\u0441\u0442\u0435\u043C\u044B" }), _jsx("span", { className: "stat-value", children: ramLabel })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: ramBarWidth }, transition: { duration: 1, delay: 0.6 } }) })] })] })] }), _jsx("div", { className: "social-row", children: socialLinks.map((link) => (_jsx("a", { className: "social-button", href: link.url, target: "_blank", rel: "noreferrer", title: link.title, "aria-label": link.title, onClick: (event) => openExternalLink(event, link.url), children: _jsx(Icon, { name: link.icon }) }, link.id))) }), _jsxs("div", { className: "launcher-footnote", children: ["KuroLauncher ", APP_VERSION, " \u2022 2026"] })] })] })), activeTab === 'Versions' && (_jsxs("section", { className: "versions-grid scrollable-content", children: [_jsxs("div", { className: "panel panel large", children: [_jsxs("div", { className: "panel-title", children: ["\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u0432\u0435\u0440\u0441\u0438\u0438 (", filteredVersions.length, ")"] }), _jsxs("div", { className: "version-filters", children: [_jsxs("div", { className: "filter-group", children: [_jsx("label", { children: "\u041F\u043E\u0438\u0441\u043A \u0432\u0435\u0440\u0441\u0438\u0438:" }), _jsx("input", { type: "text", placeholder: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 ID \u0432\u0435\u0440\u0441\u0438\u0438...", value: versionSearch, onChange: (e) => setVersionSearch(e.target.value), className: "search-input" })] }), _jsxs("div", { className: "filter-group", children: [_jsx("label", { children: "\u0422\u0438\u043F \u0432\u0435\u0440\u0441\u0438\u0438:" }), _jsx("div", { className: "filter-buttons", children: [
+                                                                                    }, children: skinUploading ? 'Сохранение...' : 'Сохранить скин' }), _jsxs("div", { className: "skin-secondary-actions", children: [_jsx("button", { className: "btn btn-secondary", disabled: skinUploading || skinDeleting || !skinDataUrl, onClick: () => {
+                                                                                                skinReadRequestRef.current++;
+                                                                                                setSkinFile(null);
+                                                                                                setSkinDataUrl(null);
+                                                                                                if (fileInputRef.current)
+                                                                                                    fileInputRef.current.value = '';
+                                                                                            }, children: "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C" }), _jsxs("button", { className: "outline-button skin-delete-button", disabled: !selectedProfile || skinUploading || skinDeleting, onClick: handleDeleteSkin, children: [_jsx(Icon, { name: "trash" }), _jsx("span", { children: skinDeleting ? 'Удаление...' : 'Удалить скин' })] })] })] }), _jsx("div", { className: "hint", children: "\u0412 \u0438\u0433\u0440\u0435: CustomSkinLoader + Forge/Fabric/Quilt/NeoForge. Vanilla \u2014 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440." })] })] })] })] })] }) })), activeTab === 'Dashboard' && (_jsxs("section", { className: "dashboard-grid dashboard-modern", children: [_jsxs("div", { className: "dashboard-main-column", children: [_jsxs(motion.section, { className: "hero-card hero-carousel-card", initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45 }, children: [_jsx(AnimatePresence, { initial: false, children: _jsx(motion.div, { className: "hero-slide-bg", style: { '--hero-image': `url(${activeHeroSlide.image})` }, initial: { opacity: 0, scale: 1.045, x: 18 }, animate: { opacity: 1, scale: 1, x: 0 }, exit: { opacity: 0, scale: 1.025, x: -16 }, transition: { duration: 0.85, ease: [0.22, 1, 0.36, 1] }, "aria-hidden": "true" }, `${activeHeroSlide.id}-background`) }), _jsx("button", { type: "button", className: "hero-nav hero-nav-prev", onClick: () => changeHeroSlide((index) => index - 1), "aria-label": "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", title: "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", children: _jsx(Icon, { name: "chevron" }) }), _jsx("button", { type: "button", className: "hero-nav hero-nav-next", onClick: () => changeHeroSlide((index) => index + 1), "aria-label": "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", title: "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u043D\u043E\u0432\u043E\u0441\u0442\u044C", children: _jsx(Icon, { name: "chevron" }) }), _jsxs("div", { className: "hero-content-stack", children: [_jsx("div", { className: "hero-height-reference", "aria-hidden": "true", children: heroSlides.map((slide) => (_jsx("div", { className: "hero-copy", children: renderHeroContent(slide, true) }, slide.id))) }), _jsx(AnimatePresence, { mode: "wait", initial: false, children: _jsx(motion.div, { className: "hero-copy", initial: { opacity: 0, x: 24, filter: 'blur(8px)' }, animate: { opacity: 1, x: 0, filter: 'blur(0px)' }, exit: { opacity: 0, x: -18, filter: 'blur(8px)' }, transition: { duration: 0.46, ease: [0.22, 1, 0.36, 1] }, children: renderHeroContent(activeHeroSlide) }, activeHeroSlide.id) })] }), _jsx("div", { className: "hero-progress", "aria-hidden": "true", children: _jsx("span", {}) }, `${activeHeroSlide.id}-${heroAutoplayResetKey}`), _jsxs("div", { className: "hero-dots", "aria-label": "\u041D\u043E\u0432\u043E\u0441\u0442\u0438 \u043D\u0430 \u0433\u043B\u0430\u0432\u043D\u043E\u043C \u044D\u043A\u0440\u0430\u043D\u0435", style: { '--dot-offset': `${activeHeroIndex * 38}px` }, children: [_jsx("span", { className: "hero-dot-glider", "aria-hidden": "true" }), heroSlides.map((slide, index) => (_jsx("button", { type: "button", className: index === activeHeroIndex ? 'active' : '', onClick: () => changeHeroSlide(index), "aria-label": `Открыть новость: ${slide.title}`, "aria-current": index === activeHeroIndex ? 'true' : undefined }, slide.id)))] })] }), _jsxs("div", { className: "section-heading", children: [_jsxs("div", { children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u041D\u043E\u0432\u043E\u0441\u0442\u0438 \u0438 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u044F" })] }), _jsx("button", { className: "icon-button", onClick: loadMeta, title: "\u041E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u0432\u0435\u0440\u0441\u0438\u0438", children: _jsx(Icon, { name: "refresh" }) })] }), _jsx("div", { className: "news-grid", children: dashboardNewsItems.map((item, index) => (_jsxs(motion.article, { className: `news-card rich-news-card news-card-${index + 1}`, style: { '--news-image': `url(${item.image})` }, initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.45, delay: index * 0.08 }, children: [_jsxs("div", { className: "news-media", children: [_jsx(Icon, { name: item.icon }), _jsx("span", { children: item.tag })] }), _jsxs("div", { className: "news-content", children: [_jsx("h3", { children: item.title }), _jsx("p", { children: item.body }), _jsx("span", { children: formatModrinthDate(item.date, launcherLanguage, 'long') })] })] }, item.title))) }), _jsx("div", { className: "section-heading quick-heading", children: _jsxs("div", { children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0434\u043E\u0441\u0442\u0443\u043F" })] }) }), _jsxs("div", { className: "quick-grid", children: [_jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Profiles'), children: [_jsx("span", { className: "quick-icon red", children: _jsx(Icon, { name: "folder" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u044B\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u0438" }), _jsx("small", { children: "\u0411\u044B\u0441\u0442\u0440\u0430\u044F \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043F\u0440\u043E\u0444\u0438\u043B\u0435\u0439" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Mods'), children: [_jsx("span", { className: "quick-icon dark-red", children: _jsx(Icon, { name: "mods" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041C\u043E\u0434\u044B" }), _jsx("small", { children: "\u041C\u043E\u0434\u043F\u0430\u043A\u0438, \u0440\u0435\u0441\u0443\u0440\u0441\u044B \u0438 \u0448\u0435\u0439\u0434\u0435\u0440\u044B" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Skins'), children: [_jsx("span", { className: "quick-icon wine", children: _jsx(Icon, { name: "shirt" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u0421\u043A\u0438\u043D\u044B" }), _jsx("small", { children: "\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430 \u0441\u043A\u0438\u043D\u043E\u0432 \u0438 \u043F\u043B\u0430\u0449\u0435\u0439" })] })] }), _jsxs("button", { className: "quick-card", onClick: () => setActiveTab('Settings'), children: [_jsx("span", { className: "quick-icon ember", children: _jsx(Icon, { name: "settings" }) }), _jsxs("span", { children: [_jsx("strong", { children: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" }), _jsx("small", { children: "Java, RAM \u0438 \u0437\u0430\u043F\u0443\u0441\u043A" })] })] })] })] }), _jsxs("aside", { className: "dashboard-side-column", children: [_jsxs("section", { className: "side-widget profile-widget", children: [_jsxs("div", { className: "widget-title-row", children: [_jsx("span", { className: "section-marker" }), _jsx("h2", { children: "\u0412\u0430\u0448 \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }), _jsx("button", { className: "icon-button", onClick: () => setActiveTab('Settings'), title: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438", children: _jsx(Icon, { name: "settings" }) })] }), _jsxs("div", { className: "profile-widget-body", children: [_jsx("button", { className: `user-avatar big-avatar ${launcherAvatar ? 'has-image' : ''}`, onClick: () => setActiveTab('Settings'), "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", children: launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : userInitials }), _jsxs("div", { children: [_jsx("div", { className: "user-name", children: launcherProfileName }), _jsx("div", { className: "user-email", children: launcherProfileSubtitle })] })] }), _jsxs("button", { className: "outline-button sidebar-wide-button", onClick: () => setActiveTab(auth.loggedIn ? 'Profiles' : 'Settings'), children: [_jsx(Icon, { name: auth.loggedIn ? 'profiles' : 'user' }), auth.loggedIn ? 'Мои профили' : 'Войти в аккаунт'] })] }), _jsxs("section", { className: "side-widget friends-widget", children: [_jsxs("div", { className: "widget-title-row", children: [_jsx("h2", { children: "\u0414\u0440\u0443\u0437\u044C\u044F" }), _jsx("span", { className: "online-label", children: "0 \u043E\u043D\u043B\u0430\u0439\u043D" })] }), _jsxs("div", { className: "empty-friends", children: [_jsx(Icon, { name: "friends" }), _jsx("p", { children: "\u0412\u043E\u0439\u0434\u0438\u0442\u0435, \u0447\u0442\u043E\u0431\u044B \u0432\u0438\u0434\u0435\u0442\u044C \u0441\u0442\u0430\u0442\u0443\u0441 \u0434\u0440\u0443\u0437\u0435\u0439 \u0438 \u0438\u0433\u0440\u0430\u0442\u044C \u0432\u043C\u0435\u0441\u0442\u0435." })] })] }), _jsxs("section", { className: "side-widget stats-widget", children: [_jsx("div", { className: "widget-title-row", children: _jsx("h2", { children: "\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043A\u0430" }) }), _jsxs("div", { className: "stats-grid compact-stats", children: [_jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "\u0412\u0435\u0440\u0441\u0438\u0439 \u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E" }), _jsx("span", { className: "stat-value", children: installed.length })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: `${Math.min(100, installed.length * 10)}%` }, transition: { duration: 1, delay: 0.2 } }) })] }), _jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u0435\u0439" }), _jsx("span", { className: "stat-value", children: profiles.length })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: `${Math.min(100, profiles.length * 20)}%` }, transition: { duration: 1, delay: 0.4 } }) })] }), _jsxs("div", { className: "stat-card", children: [_jsxs("div", { className: "stat-header", children: [_jsx("span", { className: "stat-label", children: "RAM \u0441\u0438\u0441\u0442\u0435\u043C\u044B" }), _jsx("span", { className: "stat-value", children: ramLabel })] }), _jsx("div", { className: "stat-bar", children: _jsx(motion.div, { className: "stat-bar-fill", initial: { width: 0 }, animate: { width: ramBarWidth }, transition: { duration: 1, delay: 0.6 } }) })] })] })] }), _jsx("div", { className: "social-row", children: socialLinks.map((link) => (_jsx("a", { className: "social-button", href: link.url, target: "_blank", rel: "noreferrer", title: link.title, "aria-label": link.title, onClick: (event) => openExternalLink(event, link.url), children: _jsx(Icon, { name: link.icon }) }, link.id))) }), _jsxs("div", { className: "launcher-footnote", children: ["KuroLauncher ", APP_VERSION, " \u2022 2026"] })] })] })), activeTab === 'Versions' && (_jsxs("section", { className: "versions-grid scrollable-content", children: [_jsxs("div", { className: "panel panel large", children: [_jsxs("div", { className: "panel-title", children: ["\u0414\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0435 \u0432\u0435\u0440\u0441\u0438\u0438 (", filteredVersions.length, ")"] }), _jsxs("div", { className: "version-filters", children: [_jsxs("div", { className: "filter-group", children: [_jsx("label", { children: "\u041F\u043E\u0438\u0441\u043A \u0432\u0435\u0440\u0441\u0438\u0438:" }), _jsx("input", { type: "text", placeholder: "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 ID \u0432\u0435\u0440\u0441\u0438\u0438...", value: versionSearch, onChange: (e) => setVersionSearch(e.target.value), className: "search-input" })] }), _jsxs("div", { className: "filter-group", children: [_jsx("label", { children: "\u0422\u0438\u043F \u0432\u0435\u0440\u0441\u0438\u0438:" }), _jsx("div", { className: "filter-buttons", children: [
                                                                     { value: 'all', label: 'Все' },
                                                                     { value: 'release', label: 'Релизы' },
                                                                     { value: 'snapshot', label: 'Снапшоты' },
@@ -2761,7 +3032,7 @@ function App() {
                                                                         }, children: "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C" }), _jsx("button", { className: "btn btn-ghost delete-button", onClick: (e) => {
                                                                             e.stopPropagation();
                                                                             deleteProfile(profile.id);
-                                                                        }, children: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C" })] })] }, profile.id))), profiles.length === 0 && _jsx("div", { className: "hint", children: "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0434\u043B\u044F \u0437\u0430\u043F\u0443\u0441\u043A\u0430" })] })] }), _jsx("div", { className: "panel panel large", children: _jsxs("div", { className: `profile-config-panel ${editingProfile ? '' : 'profile-config-panel-muted'}`, children: [_jsxs("div", { className: "profile-panel-header", children: [_jsx("div", { className: "panel-title", children: editingProfile ? `Настройка: ${editingProfile.name}` : 'Новый профиль' }), editingProfile && (_jsx("button", { type: "button", className: "btn btn-ghost", onClick: () => setEditingProfileId(null), children: "\u041D\u0430\u0437\u0430\u0434 \u043A \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044E" }))] }), editingProfile ? (_jsx(ProfileForm, { onSave: saveProfileSettings, settings: settings, installed: installed, availableLoaderVersions: availableLoaderVersions, loaderVersionLoading: loaderVersionLoading, ramOptions: profileRamOptions, resetTrigger: profileFormResetTrigger, onLoaderVersionChange: (versionId, loader) => fetchLoaderVersions(versionId, loader), showAlert: showAlert, initialProfile: editingProfile, mode: "edit", submitLabel: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", onCancel: () => setEditingProfileId(null) }, `edit-${editingProfile.id}`)) : (_jsx(ProfileForm, { onSave: saveNewProfile, settings: settings, installed: installed, availableLoaderVersions: availableLoaderVersions, loaderVersionLoading: loaderVersionLoading, ramOptions: profileRamOptions, resetTrigger: profileFormResetTrigger, onLoaderVersionChange: (versionId, loader) => fetchLoaderVersions(versionId, loader), showAlert: showAlert, mode: "create", submitLabel: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }))] }) })] })), activeTab === 'Mods' && (_jsxs("section", { className: `modrinth-grid scrollable-content ${modrinthBrowserView === 'project' ? 'modrinth-project-mode' : ''}`, children: [_jsxs("div", { className: "panel panel large", children: [modrinthBrowserView === 'search' && (_jsxs(_Fragment, { children: [_jsx("div", { className: "panel-title", children: "\u041C\u043E\u0434\u043F\u0430\u043A\u0438" }), _jsxs("div", { className: "modpack-center", children: [_jsxs("div", { className: "modpack-center-main", children: [_jsxs("div", { className: "modpack-center-header", children: [_jsxs("div", { children: [_jsx("div", { className: "modpack-center-kicker", children: "\u0426\u0435\u043D\u0442\u0440 \u043C\u043E\u0434\u043F\u0430\u043A\u0430" }), _jsx("h2", { children: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0441\u0431\u043E\u0440\u043A\u043E\u0439" }), _jsx("p", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u0437\u0430\u043F\u0443\u0441\u043A \u0438 \u0444\u0430\u0439\u043B\u044B \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u043F\u0430\u043A\u0430 \u0432 \u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435." })] }), _jsxs("span", { className: "modpack-center-badge", children: [_jsx("span", { children: selectedModpackStats.total }), _jsx("span", { children: "\u0444\u0430\u0439\u043B\u043E\u0432" })] })] }), _jsxs("div", { className: "modpack-center-selector", children: [_jsx("span", { children: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0431\u043E\u0440\u043A\u0443" }), _jsx(CustomSelect, { options: modpackTargetOptions, value: selectedModpackTarget, onChange: (val) => {
+                                                                        }, children: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C" })] })] }, profile.id))), profiles.length === 0 && _jsx("div", { className: "hint", children: "\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0444\u0438\u043B\u044C \u0434\u043B\u044F \u0437\u0430\u043F\u0443\u0441\u043A\u0430" })] })] }), _jsx("div", { className: "panel panel large", children: _jsxs("div", { className: `profile-config-panel ${editingProfile ? '' : 'profile-config-panel-muted'}`, children: [_jsxs("div", { className: "profile-panel-header", children: [_jsx("div", { className: "panel-title", children: editingProfile ? `Настройка: ${editingProfile.name}` : 'Новый профиль' }), editingProfile && (_jsx("button", { type: "button", className: "btn btn-ghost", onClick: () => setEditingProfileId(null), children: "\u041D\u0430\u0437\u0430\u0434 \u043A \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044E" }))] }), editingProfile ? (_jsx(ProfileForm, { onSave: saveProfileSettings, settings: settings, installed: installed, availableLoaderVersions: availableLoaderVersions, loaderVersionLoading: loaderVersionLoading, ramOptions: profileRamOptions, resetTrigger: profileFormResetTrigger, onLoaderVersionChange: (versionId, loader) => fetchLoaderVersions(versionId, loader), showAlert: showAlert, initialProfile: editingProfile, mode: "edit", submitLabel: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043F\u0440\u043E\u0444\u0438\u043B\u044F", onCancel: () => setEditingProfileId(null), onOpenFolder: () => handleOpenProfileFolder(editingProfile.id) }, `edit-${editingProfile.id}`)) : (_jsx(ProfileForm, { onSave: saveNewProfile, settings: settings, installed: installed, availableLoaderVersions: availableLoaderVersions, loaderVersionLoading: loaderVersionLoading, ramOptions: profileRamOptions, resetTrigger: profileFormResetTrigger, onLoaderVersionChange: (versionId, loader) => fetchLoaderVersions(versionId, loader), showAlert: showAlert, mode: "create", submitLabel: "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C" }))] }) })] })), activeTab === 'Mods' && (_jsxs("section", { className: `modrinth-grid scrollable-content ${modrinthBrowserView === 'project' ? 'modrinth-project-mode' : ''}`, children: [_jsxs("div", { className: "panel panel large", children: [modrinthBrowserView === 'search' && (_jsxs(_Fragment, { children: [_jsx("div", { className: "panel-title", children: "\u041C\u043E\u0434\u043F\u0430\u043A\u0438" }), _jsxs("div", { className: "modpack-center", children: [_jsxs("div", { className: "modpack-center-main", children: [_jsxs("div", { className: "modpack-center-header", children: [_jsxs("div", { children: [_jsx("div", { className: "modpack-center-kicker", children: "\u0426\u0435\u043D\u0442\u0440 \u043C\u043E\u0434\u043F\u0430\u043A\u0430" }), _jsx("h2", { children: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0441\u0431\u043E\u0440\u043A\u043E\u0439" }), _jsx("p", { children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C, \u0437\u0430\u043F\u0443\u0441\u043A \u0438 \u0444\u0430\u0439\u043B\u044B \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0433\u043E \u043C\u043E\u0434\u043F\u0430\u043A\u0430 \u0432 \u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435." })] }), _jsxs("span", { className: "modpack-center-badge", children: [_jsx("span", { children: selectedModpackStats.total }), _jsx("span", { children: "\u0444\u0430\u0439\u043B\u043E\u0432" })] })] }), _jsxs("div", { className: "modpack-center-selector", children: [_jsx("span", { children: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0431\u043E\u0440\u043A\u0443" }), _jsx(CustomSelect, { options: modpackTargetOptions, value: selectedModpackTarget, onChange: (val) => {
                                                                                     setSelectedModpackTarget(val);
                                                                                     setModpackCenterCategory('overview');
                                                                                     setModpackCenterSearch('');
@@ -2864,6 +3135,10 @@ function App() {
                                                                     ], value: launcherLanguage, onChange: (val) => setSettings({ ...settings, language: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u044F\u0437\u044B\u043A" }) })] }), _jsxs("label", { className: "settings-font-field", children: ["\u0428\u0440\u0438\u0444\u0442 \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430", _jsx("div", { style: { marginTop: 8 }, children: _jsx(CustomSelect, { options: [
                                                                         { value: 'classic', label: 'Классический' },
                                                                         { value: 'minecraft', label: 'Майнкрафт' }
-                                                                    ], value: launcherFontStyle, onChange: (val) => setSettings({ ...settings, fontStyle: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0448\u0440\u0438\u0444\u0442" }) })] }), _jsxs("label", { children: ["\u041F\u0443\u0442\u044C \u043A Java", _jsx("input", { value: settings.javaPath, onChange: (e) => setSettings({ ...settings, javaPath: e.target.value }) })] }), _jsxs("label", { children: ["\u041F\u0430\u043C\u044F\u0442\u044C (RAM)", _jsx("div", { style: { marginTop: 8 }, children: _jsx(CustomSelect, { options: ramOptions, value: settings.ram || 'auto', onChange: (val) => setSettings({ ...settings, ram: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043C\u044F\u0442\u044C" }) })] }), _jsxs("button", { type: "button", className: `settings-toggle-card ${settings.fullscreen ? 'active' : ''}`, onClick: () => setSettings({ ...settings, fullscreen: !settings.fullscreen }), "aria-pressed": settings.fullscreen, children: [_jsxs("div", { className: "settings-toggle-copy", children: [_jsx("span", { className: "settings-toggle-eyebrow", children: "\u0417\u0430\u043F\u0443\u0441\u043A" }), _jsx("span", { className: "settings-toggle-title", children: "\u041F\u043E\u043B\u043D\u043E\u044D\u043A\u0440\u0430\u043D\u043D\u044B\u0439 \u0440\u0435\u0436\u0438\u043C" }), _jsx("span", { className: "settings-toggle-text", children: "Minecraft \u0431\u0443\u0434\u0435\u0442 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C\u0441\u044F \u0441\u0440\u0430\u0437\u0443 \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435 \u0438\u0437 \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430." })] }), _jsx("span", { className: `settings-toggle-pill ${settings.fullscreen ? 'active' : ''}`, children: _jsx("span", { className: "settings-toggle-thumb" }) })] }), _jsx("button", { className: "button", onClick: handleSaveSettings, children: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" })] })] }), _jsxs("div", { className: "settings-side-stack", children: [_jsxs("div", { className: "panel small auth-panel settings-side-panel", children: [_jsx("div", { className: "panel-title", children: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F" }), _jsxs("label", { children: ["Email", _jsx("input", { value: loginState.email, onChange: (e) => setLoginState({ ...loginState, email: e.target.value }) })] }), _jsxs("label", { children: ["\u041F\u0430\u0440\u043E\u043B\u044C", _jsx("input", { type: "password", value: loginState.password, onChange: (e) => setLoginState({ ...loginState, password: e.target.value }) })] }), _jsxs("div", { className: "button-row", children: [_jsx("button", { className: "outline-button", onClick: () => setRegisterMode(!registerMode), children: registerMode ? 'Войти' : 'Регистрация' }), _jsx("button", { className: "button", onClick: handleLogin, children: registerMode ? 'Зарегистрироваться' : 'Войти' })] }), _jsx("p", { className: "hint", children: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 KuroLauncher." })] }), _jsxs("div", { className: "panel small settings-folder-panel", children: [_jsx("div", { className: "settings-folder-title", children: "\u0424\u0430\u0439\u043B\u044B \u0438\u0433\u0440\u044B" }), _jsxs("button", { className: "outline-button settings-folder-button", onClick: handleOpenGameFolder, children: [_jsx(Icon, { name: "folder" }), _jsx("span", { children: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043F\u043A\u0443 \u0438\u0433\u0440\u044B" })] })] })] }), _jsxs("div", { className: "panel profile-settings-panel settings-profile-panel", children: [_jsxs("div", { className: "profile-settings-heading", children: [_jsxs("div", { children: [_jsx("div", { className: "panel-title", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430" }), _jsx("p", { className: "profile-settings-caption", children: "\u0418\u043C\u044F, \u0441\u0442\u0430\u0442\u0443\u0441 \u0438 \u0430\u0432\u0430\u0442\u0430\u0440 \u0434\u043B\u044F \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430 KuroLauncher." })] }), _jsx("span", { className: "profile-settings-badge", children: auth.loggedIn ? 'Аккаунт' : 'Локальный' })] }), _jsxs("div", { className: "profile-settings-layout", children: [_jsxs("div", { className: "profile-settings-preview", children: [_jsxs("div", { className: "profile-settings-avatar-stack", children: [_jsxs("label", { className: `profile-settings-avatar ${launcherAvatar ? 'has-image' : ''}`, children: [_jsx("input", { type: "file", accept: "image/png,image/jpeg,image/webp", onChange: handleAvatarUpload, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" }), launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : _jsx("span", { children: userInitials })] }), _jsxs("div", { className: "profile-settings-avatar-actions", children: [_jsxs("label", { className: "outline-button profile-avatar-upload", children: ["\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440", _jsx("input", { type: "file", accept: "image/png,image/jpeg,image/webp", onChange: handleAvatarUpload, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" })] }), _jsx("button", { className: "outline-button", onClick: () => setSettings({ ...settings, avatarDataUrl: '' }), children: "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440" })] })] }), _jsxs("div", { className: "profile-settings-preview-copy", children: [_jsx("strong", { children: launcherProfileName }), _jsx("span", { children: launcherProfileSubtitle })] })] }), _jsxs("div", { className: "profile-settings-form", children: [_jsxs("label", { children: ["\u0418\u043C\u044F \u0432 \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0435", _jsx("input", { value: settings.profileName || '', maxLength: 32, placeholder: auth.loggedIn ? 'Пользователь' : 'Гость', onChange: (e) => setSettings({ ...settings, profileName: e.target.value.slice(0, 32) }) })] }), _jsxs("label", { className: "profile-settings-wide", children: ["\u0421\u0442\u0430\u0442\u0443\u0441", _jsx("textarea", { value: settings.profileStatus || '', maxLength: 80, rows: 2, placeholder: "\u0413\u043E\u0442\u043E\u0432 \u043A \u0437\u0430\u043F\u0443\u0441\u043A\u0443", onChange: (e) => setSettings({ ...settings, profileStatus: e.target.value.slice(0, 80) }) })] }), _jsx("button", { className: "button profile-settings-save", onClick: handleSaveSettings, children: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C" })] })] })] })] }))] })] }), confirmDialog && (_jsx("div", { className: "modal-overlay", onClick: () => confirmDialog.onCancel?.(), children: _jsxs("div", { className: "modal-content", onClick: (e) => e.stopPropagation(), children: [_jsx("h3", { children: confirmDialog.onCancel ? 'Подтверждение' : 'Внимание' }), _jsx("p", { children: confirmDialog.message }), _jsxs("div", { className: "modal-actions", children: [confirmDialog.onCancel && (_jsx("button", { className: "outline-button", onClick: () => confirmDialog.onCancel?.(), children: "\u041E\u0442\u043C\u0435\u043D\u0430" })), _jsx("button", { className: "btn btn-primary", onClick: () => confirmDialog.onConfirm(), children: "OK" })] })] }) }))] }));
+                                                                    ], value: launcherFontStyle, onChange: (val) => setSettings({ ...settings, fontStyle: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0448\u0440\u0438\u0444\u0442" }) })] }), _jsxs("label", { children: ["\u041F\u0443\u0442\u044C \u043A Java", _jsx("input", { value: settings.javaPath, onChange: (e) => setSettings({ ...settings, javaPath: e.target.value }) })] }), _jsxs("label", { children: ["\u041F\u0430\u043C\u044F\u0442\u044C (RAM)", _jsx("div", { style: { marginTop: 8 }, children: _jsx(CustomSelect, { options: ramOptions, value: settings.ram || 'auto', onChange: (val) => setSettings({ ...settings, ram: val }), placeholder: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043F\u0430\u043C\u044F\u0442\u044C" }) })] }), _jsxs("label", { children: ["Offline LAN Compatibility", _jsx("div", { style: { marginTop: 8 }, children: _jsx(CustomSelect, { options: [
+                                                                        { value: 'auto', label: 'Auto' },
+                                                                        { value: 'enabled', label: 'Enabled' },
+                                                                        { value: 'disabled', label: 'Disabled' }
+                                                                    ], value: settings.offlineLanCompatibility || 'auto', onChange: (val) => setSettings({ ...settings, offlineLanCompatibility: val }) }) })] }), _jsxs("label", { className: "settings-game-folder-field", children: ["\u0424\u0430\u0439\u043B\u044B \u0438\u0433\u0440\u044B", _jsx("div", { children: _jsxs("button", { type: "button", className: "outline-button settings-folder-button", "aria-label": "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043F\u043A\u0443 \u0438\u0433\u0440\u044B", onClick: handleOpenGameFolder, children: [_jsx(Icon, { name: "folder" }), _jsx("span", { children: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043F\u0430\u043F\u043A\u0443 \u0438\u0433\u0440\u044B" })] }) })] }), _jsxs("button", { type: "button", className: `settings-toggle-card ${settings.fullscreen ? 'active' : ''}`, onClick: () => setSettings({ ...settings, fullscreen: !settings.fullscreen }), "aria-pressed": settings.fullscreen, children: [_jsxs("div", { className: "settings-toggle-copy", children: [_jsx("span", { className: "settings-toggle-eyebrow", children: "\u0417\u0430\u043F\u0443\u0441\u043A" }), _jsx("span", { className: "settings-toggle-title", children: "\u041F\u043E\u043B\u043D\u043E\u044D\u043A\u0440\u0430\u043D\u043D\u044B\u0439 \u0440\u0435\u0436\u0438\u043C" }), _jsx("span", { className: "settings-toggle-text", children: "Minecraft \u0431\u0443\u0434\u0435\u0442 \u043E\u0442\u043A\u0440\u044B\u0432\u0430\u0442\u044C\u0441\u044F \u0441\u0440\u0430\u0437\u0443 \u043D\u0430 \u0432\u0435\u0441\u044C \u044D\u043A\u0440\u0430\u043D \u043F\u0440\u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0435 \u0438\u0437 \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430." })] }), _jsx("span", { className: `settings-toggle-pill ${settings.fullscreen ? 'active' : ''}`, children: _jsx("span", { className: "settings-toggle-thumb" }) })] }), _jsx("button", { className: "button", onClick: handleSaveSettings, children: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" })] })] }), _jsxs("div", { className: "settings-side-stack", children: [_jsxs("div", { className: "panel small auth-panel settings-side-panel", children: [_jsx("div", { className: "panel-title", children: "\u0410\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F" }), _jsxs("label", { children: ["Email", _jsx("input", { value: loginState.email, onChange: (e) => setLoginState({ ...loginState, email: e.target.value }) })] }), _jsxs("label", { children: ["\u041F\u0430\u0440\u043E\u043B\u044C", _jsx("input", { type: "password", value: loginState.password, onChange: (e) => setLoginState({ ...loginState, password: e.target.value }) })] }), _jsxs("div", { className: "button-row", children: [_jsx("button", { className: "outline-button", onClick: () => setRegisterMode(!registerMode), children: registerMode ? 'Войти' : 'Регистрация' }), _jsx("button", { className: "button", onClick: handleLogin, children: registerMode ? 'Зарегистрироваться' : 'Войти' })] }), _jsx("p", { className: "hint", children: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u0430\u044F \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F \u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 KuroLauncher." })] }), _jsxs("div", { className: "panel profile-settings-panel settings-profile-panel", children: [_jsxs("div", { className: "profile-settings-heading", children: [_jsxs("div", { children: [_jsx("div", { className: "panel-title", children: "\u041F\u0440\u043E\u0444\u0438\u043B\u044C \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0430" }), _jsx("p", { className: "profile-settings-caption", children: "\u0418\u043C\u044F, \u0441\u0442\u0430\u0442\u0443\u0441 \u0438 \u0430\u0432\u0430\u0442\u0430\u0440 \u0434\u043B\u044F \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430 KuroLauncher." })] }), _jsx("span", { className: "profile-settings-badge", children: auth.loggedIn ? 'Аккаунт' : 'Локальный' })] }), _jsxs("div", { className: "profile-settings-layout", children: [_jsxs("div", { className: "profile-settings-preview", children: [_jsxs("div", { className: "profile-settings-avatar-stack", children: [_jsxs("label", { className: `profile-settings-avatar ${launcherAvatar ? 'has-image' : ''}`, children: [_jsx("input", { type: "file", accept: "image/png,image/jpeg,image/webp", onChange: handleAvatarUpload, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" }), launcherAvatar ? _jsx("img", { src: launcherAvatar, alt: "" }) : _jsx("span", { children: userInitials })] }), _jsxs("div", { className: "profile-settings-avatar-actions", children: [_jsxs("label", { className: "outline-button profile-avatar-upload", children: ["\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440", _jsx("input", { type: "file", accept: "image/png,image/jpeg,image/webp", onChange: handleAvatarUpload, "aria-label": "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440 \u043F\u0440\u043E\u0444\u0438\u043B\u044F" })] }), _jsx("button", { className: "outline-button", onClick: () => setSettings({ ...settings, avatarDataUrl: '' }), children: "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0430\u0432\u0430\u0442\u0430\u0440" })] })] }), _jsxs("div", { className: "profile-settings-preview-copy", children: [_jsx("strong", { children: launcherProfileName }), _jsx("span", { children: launcherProfileSubtitle })] })] }), _jsxs("div", { className: "profile-settings-form", children: [_jsxs("label", { children: ["\u0418\u043C\u044F \u0432 \u043B\u0430\u0443\u043D\u0447\u0435\u0440\u0435", _jsx("input", { value: settings.profileName || '', maxLength: 32, placeholder: auth.loggedIn ? 'Пользователь' : 'Гость', onChange: (e) => setSettings({ ...settings, profileName: e.target.value.slice(0, 32) }) })] }), _jsxs("label", { className: "profile-settings-wide", children: ["\u0421\u0442\u0430\u0442\u0443\u0441", _jsx("textarea", { value: settings.profileStatus || '', maxLength: 80, rows: 2, placeholder: "\u0413\u043E\u0442\u043E\u0432 \u043A \u0437\u0430\u043F\u0443\u0441\u043A\u0443", onChange: (e) => setSettings({ ...settings, profileStatus: e.target.value.slice(0, 80) }) })] }), _jsx("button", { className: "button profile-settings-save", onClick: handleSaveSettings, children: "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043F\u0440\u043E\u0444\u0438\u043B\u044C" })] })] })] })] })] }))] })] }), confirmDialog && (_jsx("div", { className: "modal-overlay", onClick: () => confirmDialog.onCancel?.(), children: _jsxs("div", { className: "modal-content", onClick: (e) => e.stopPropagation(), children: [_jsx("h3", { children: confirmDialog.onCancel ? 'Подтверждение' : 'Внимание' }), _jsx("p", { children: confirmDialog.message }), _jsxs("div", { className: "modal-actions", children: [confirmDialog.onCancel && (_jsx("button", { className: "outline-button", onClick: () => confirmDialog.onCancel?.(), children: "\u041E\u0442\u043C\u0435\u043D\u0430" })), _jsx("button", { className: "btn btn-primary", onClick: () => confirmDialog.onConfirm(), children: "OK" })] })] }) }))] }));
 }
 export default App;

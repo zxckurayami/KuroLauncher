@@ -20,7 +20,7 @@ declare global {
       saveSettings: (settings: any) => Promise<boolean>
       getSystemMemory: () => Promise<{ totalBytes: number; availableBytes: number; totalGB: number; availableGB: number; source: string }>
       getLoaderVersions: (minecraftVersion: string, loader: string) => Promise<any[]>
-      getAuthState: () => Promise<{ email: string; loggedIn: boolean; access_token?: string; client_token?: string; uuid?: string; name?: string; user_properties?: any; meta?: any }>
+      getAuthState: () => Promise<{ email: string; loggedIn: boolean; name?: string }>
       loginUser: (email: string, password: string) => Promise<any>
       registerUser: (email: string, password: string) => Promise<any>
       logoutUser: () => Promise<boolean>
@@ -39,7 +39,12 @@ declare global {
       deleteModpackDirectory: (modpackKey: string) => Promise<boolean>
       openExternal: (targetUrl: string) => Promise<{ ok: boolean; error?: string }>
       openGameFolder: () => Promise<{ ok: boolean; path?: string; error?: string }>
+      openProfileFolder: (profileId: string) => Promise<{ ok: boolean; error?: string }>
+      getRecentLogs: () => Promise<{ entries: Array<{ id: string; timestamp: string; stream: string; message: string; tone: string; profileName?: string; version?: string; exitCode?: number | null }>; hasLog: boolean; updatedAt: number | null }>
+      openLatestLog: () => Promise<{ ok: boolean; error?: string }>
+      clearLogs: () => Promise<{ ok: boolean; deletedFiles: number; truncatedFiles: number; failedFiles: number }>
       saveSkin: (profileId: string, base64Data?: string | null, options?: { model?: 'classic' | 'slim'; username?: string }) => Promise<any>
+      deleteSkin: (profileId: string) => Promise<{ ok: boolean; error?: string; removedFiles?: string[] }>
       getSkinUrl: (profileId: string) => Promise<string | null>
     }
     windowControls?: {

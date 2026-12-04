@@ -67,6 +67,7 @@ namespace KuroSetup
         {
             AutoScaleMode = AutoScaleMode.None;
             ClientSize = new Size(980, 580);
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.None;
             BackColor = KuroTheme.Bg;
@@ -94,6 +95,8 @@ namespace KuroSetup
             base.OnPaint(e);
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
             using (LinearGradientBrush bg = new LinearGradientBrush(ClientRectangle, KuroTheme.Bg, KuroTheme.Bg2, 35f))
                 g.FillRectangle(bg, ClientRectangle);
@@ -122,7 +125,7 @@ namespace KuroSetup
             using (SolidBrush muted = new SolidBrush(KuroTheme.Muted))
             {
                 SizeF titleSize = g.MeasureString(windowCaption, KuroTheme.StrongFont);
-                g.DrawString("v0.5.0", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
+                g.DrawString("v0.5.1", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
             }
 
             DrawWindowButton(g, Width - 98, 15, "−");
@@ -252,15 +255,9 @@ namespace KuroSetup
 
         protected void DrawLogoMark(Graphics g, int x, int y, int size)
         {
-            using (GraphicsPath path = KuroTheme.Rounded(new Rectangle(x, y, size, size), Math.Max(5, size / 5)))
-            using (LinearGradientBrush brush = new LinearGradientBrush(new Rectangle(x, y, size, size), KuroTheme.Accent, KuroTheme.AccentDark, 45f))
-            {
-                g.FillPath(brush, path);
-            }
             if (logo != null)
             {
-                int pad = Math.Max(4, size / 6);
-                g.DrawImage(logo, x + pad, y + pad, size - pad * 2, size - pad * 2);
+                g.DrawImage(logo, x, y, size, size);
             }
             else
             {
