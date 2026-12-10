@@ -17,5 +17,3 @@ The packaged application also includes the ICO as its window/taskbar icon.
 The shipping artwork is constructed in SVG for precise gradients, clean alpha
 edges and reproducible exports. Design: red with a visible but soft transition, a light fine
 outline, an iOS rounded square, and the existing graphite cube with a white K.
-
-Author and developer: zxckurayami.

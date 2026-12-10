@@ -6,8 +6,6 @@
 
 [English](README.en.md)
 
-Автор и разработчик: [zxckurayami](https://github.com/zxckurayami).
-
 KuroLauncher — Minecraft-лаунчер для Windows с профилями запуска, Modrinth Browser, авторскими сборками, скинами и собственным установщиком. Русский и английский интерфейс, светлая и тёмная темы, цветовые акценты и выбор шрифта.
 
 В 0.6.0 backend перенесён на Rust и Tauri 2. React + TypeScript и привычный вид сохранены; Electron и Node.js больше не нужны для работы приложения.

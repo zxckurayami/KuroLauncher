@@ -6,8 +6,6 @@
 
 [Русский](README.md)
 
-Author and developer: [zxckurayami](https://github.com/zxckurayami).
-
 KuroLauncher is a Minecraft launcher for Windows with game profiles, a Modrinth browser, creator modpacks, skins, and a custom installer. It supports Russian and English, light and dark themes, color accents, and two font styles.
 
 Version 0.6.0 moves the backend to Rust and Tauri 2, retaining the familiar React + TypeScript interface. Electron and Node.js are no longer required to run the application.
