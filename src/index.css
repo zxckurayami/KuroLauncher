@@ -7629,13 +7629,13 @@ body.theme-light .modal-content {
   white-space: nowrap;
 }
 
-.modrinth-grid .panel.small .modpack-header .delete-button {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+.modrinth-grid .panel.small .modpack-header .modpack-delete-icon {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   padding: 0 !important;
   border-radius: 8px;
-  font-size: 18px !important;
+  font-size: 12px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -11874,20 +11874,7 @@ body.theme-dark[data-accent="white"] .quick-icon.amber {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
 }
 
-/* Smooth theme/accent changes and KuroBoost toggle motion. */
-@keyframes themeSoftSwitchFade {
-  0% {
-    opacity: 0;
-  }
-
-  28% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
-}
+/* Color feedback only. Motion-owned opacity/transforms must not be tweened by CSS. */
 
 body,
 .app-shell,
@@ -11936,34 +11923,12 @@ select,
 .stat-fill,
 .progress-fill {
   transition:
-    background var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
-    background-color var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
-    border-color var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
-    color var(--theme-shift-color-duration, 420ms) ease,
-    fill var(--theme-shift-color-duration, 420ms) ease,
-    stroke var(--theme-shift-color-duration, 420ms) ease,
-    opacity var(--theme-shift-opacity-duration, 320ms) ease,
-    filter var(--theme-shift-duration, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
-    transform 220ms ease,
-    width 300ms ease;
-}
-
-body.theme-soft-switch {
-  --theme-shift-duration: 980ms;
-  --theme-shift-color-duration: 860ms;
-  --theme-shift-opacity-duration: 680ms;
-}
-
-body.theme-soft-switch .app-shell::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  pointer-events: none;
-  background: rgba(6, 8, 12, 0.08);
-  backdrop-filter: saturate(0.96);
-  animation: themeSoftSwitchFade 980ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    background-color var(--motion-feedback, 200ms) var(--motion-ease, ease),
+    border-color var(--motion-feedback, 200ms) var(--motion-ease, ease),
+    box-shadow var(--motion-feedback, 200ms) var(--motion-ease, ease),
+    color var(--motion-feedback, 200ms) var(--motion-ease, ease),
+    fill var(--motion-feedback, 200ms) var(--motion-ease, ease),
+    stroke var(--motion-feedback, 200ms) var(--motion-ease, ease);
 }
 
 .boost-card {
@@ -12062,11 +12027,6 @@ body.theme-light .toggle-pill .toggle-thumb {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.theme-soft-switch .app-shell::after {
-    display: none !important;
-    animation: none !important;
-  }
-
   body,
   .app-shell,
   .live-bg,
@@ -12822,13 +12782,6 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   overflow: hidden;
 }
 
-.notifications-panel::before {
-  content: '';
-  height: 2px;
-  flex-shrink: 0;
-  background: linear-gradient(90deg, var(--accent), var(--accent-border), transparent);
-}
-
 .notifications-panel[inert] { pointer-events: none; }
 
 .notifications-body {
@@ -12933,12 +12886,20 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 .notification-log-list {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
   min-height: 0;
   padding: 12px;
+  /* FLIP transforms can extend a row by 1-3px during asynchronous refresh.
+     Never turn that transient overflow into a horizontal accent scrollbar. */
+  overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   list-style: none;
 }
+
+.notification-log-list > li { min-width: 0; }
 
 .notification-log {
   min-width: 0;
@@ -13043,6 +13004,19 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   gap: 16px !important;
 }
 
+/* Only the profile surface absorbs spare height between the two columns. */
+.settings-page-grid .settings-main-stack {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  align-self: stretch;
+  container: settings-main / inline-size;
+}
+
+.settings-main-stack > .panel { width: 100%; }
+
 .settings-page-grid .panel {
   min-height: 0 !important;
   padding: 20px !important;
@@ -13051,22 +13025,29 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 
 .settings-page-grid .settings-side-stack {
   gap: 16px;
+  align-items: stretch;
 }
 
 .settings-page-grid .settings-side-stack > .panel {
   grid-column: auto !important;
+  align-self: stretch;
+  width: 100%;
 }
 
 .settings-page-grid .settings-main-panel {
-  align-self: stretch;
+  align-self: start;
+  flex: none;
 }
 
 .settings-page-grid .settings-form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-template-rows: repeat(4, max-content) minmax(96px, 1fr) 46px;
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
   gap: 16px 14px !important;
-  flex: 1;
+  flex: none;
 }
+
+.settings-page-grid .settings-lan-field { grid-column: 1 / -1; }
 
 .settings-page-grid .settings-folder-button {
   height: 44px !important;
@@ -13076,9 +13057,22 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 
 .settings-page-grid .settings-toggle-card {
   min-height: 96px;
-  height: 100%;
+  height: auto;
+  align-self: start;
+  padding: 16px;
   transform: none !important;
 }
+
+.settings-page-grid .settings-launch-panel { gap: 12px !important; }
+.settings-page-grid .settings-launch-panel .settings-toggle-card {
+  min-height: 96px;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  gap: 12px;
+}
+.settings-launch-panel .settings-toggle-title { font-size: 14px; line-height: 1.4; }
+.settings-launch-panel .settings-toggle-text { font-size: 12px; line-height: 1.5; }
 
 .settings-page-grid .auth-panel {
   gap: 12px !important;
@@ -13121,8 +13115,9 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 }
 
 .settings-page-grid .settings-profile-panel {
-  grid-column: auto !important;
-  gap: 14px;
+  grid-column: 1 / -1 !important;
+  gap: 16px;
+  flex: 1 0 auto;
 }
 
 .settings-page-grid .settings-profile-panel label,
@@ -13138,7 +13133,7 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 }
 
 .settings-page-grid .profile-settings-caption {
-  display: none;
+  display: block;
 }
 
 .settings-page-grid .profile-settings-heading {
@@ -13151,8 +13146,9 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
 }
 
 .settings-page-grid .profile-settings-layout {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.4fr);
+  align-items: start;
+  gap: 24px;
 }
 
 .settings-page-grid .profile-settings-preview {
@@ -13187,6 +13183,34 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   gap: 12px;
 }
 
+.settings-page-grid .profile-settings-avatar-actions .outline-button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  transform: none !important;
+}
+
+.settings-page-grid .settings-main-panel > .settings-form-grid > .button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 12px;
+  margin: 0;
+  line-height: 1.4;
+  transform: none !important;
+}
+
+.settings-page-grid .settings-toggle-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .settings-page-grid .profile-settings-form label {
   min-width: 0;
 }
@@ -13197,6 +13221,10 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   height: 44px;
   margin: 0;
   transform: none !important;
+}
+
+@container settings-main (max-width: 560px) {
+  .settings-page-grid .profile-settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
 
 .workspace-shell .profile-form-grid {
@@ -13242,21 +13270,19 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   min-height: 0 !important;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 980px) {
   .settings-page-grid { grid-template-columns: minmax(0, 1fr) !important; }
   .settings-page-grid .settings-form-grid { grid-template-rows: none; }
-  .settings-page-grid .settings-main-panel,
+  .settings-page-grid .settings-main-stack,
   .settings-page-grid .settings-side-stack { grid-column: 1 !important; }
-  .settings-page-grid .settings-side-stack {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
+  .settings-page-grid .settings-main-stack { align-self: start; }
+  .settings-page-grid .settings-profile-panel { flex: none; }
 }
 
 @media (max-width: 760px) {
   .settings-page-grid .settings-form-grid,
-  .settings-page-grid .settings-side-stack { grid-template-columns: minmax(0, 1fr) !important; }
+  .settings-page-grid .settings-side-stack,
+  .settings-page-grid .profile-settings-layout { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
 /* Compact skin preview and an equally sized controls column, with consistent control heights. */
@@ -13368,4 +13394,280 @@ body[data-font="minecraft"] .modrinth-grid .modpack-center-tabs button {
   .skins-panel .skin-preview-box,
   .skins-panel .skin-preview-actions,
   .skins-panel .skin-preview-controls .hint { grid-column: 1; grid-row: auto; }
+}
+
+/* Launcher updates share the existing settings and notification surfaces. */
+.settings-page-grid .launcher-updates { min-width: 0; gap: 12px !important; }
+.launcher-updates .panel-title { margin: 0; }
+.launcher-update-version,
+.launcher-update-status,
+.launcher-update-checked { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.launcher-update-version strong { margin-left: 4px; color: var(--text-primary); }
+.launcher-update-checked { font-size: 11px; }
+.launcher-updates .launcher-update-version,
+.launcher-updates .launcher-update-status,
+.launcher-updates .launcher-update-checked { margin: 0; }
+.launcher-update-actions { display: grid; gap: 8px; margin-top: 8px; width: 100%; }
+.launcher-update-actions > button,
+.notification-update > button { width: 100%; min-height: 40px; margin: 0; }
+.launcher-update-actions > button { min-width: 0; padding: 10px 12px; line-height: 1.4; transform: none !important; }
+.launcher-update-error { margin: 8px 0 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.launcher-update-progress { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.launcher-update-progress progress { width: 100%; height: 6px; border: 0; border-radius: 4px; overflow: hidden; accent-color: var(--accent); }
+.launcher-update-progress progress::-webkit-progress-bar { background: var(--glass-border); border-radius: 4px; }
+.launcher-update-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
+.launcher-update-progress span { color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 32px; text-align: right; }
+.notification-update-wrap { padding: 12px 12px 0; }
+.notification-update { display: grid; gap: 8px; border-color: var(--accent-border); background: var(--glass-bg); }
+.notification-update .notification-log-header { justify-content: space-between; gap: 8px; }
+.notification-update .notification-log-header strong { color: var(--text-primary); }
+.notification-update .update-dismiss { min-width: 28px; width: 28px; min-height: 28px; height: 28px; flex-shrink: 0; }
+.notification-update .launcher-update-status { margin: 0; }
+.launcher-update-notes { min-width: 0; max-height: 128px; overflow-x: hidden; overflow-y: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
+.notification-update .outline-button { background: var(--glass-bg); }
+
+/* Installed add-ons: full-width names, then two aligned actions in the narrow rail. */
+.modrinth-grid .installed-addons-panel {
+  min-width: 0;
+  align-self: start;
+}
+
+.modrinth-grid .installed-addons-panel .modpack-header {
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: start;
+  gap: 8px;
+  padding: 12px;
+}
+
+.modrinth-grid .installed-addons-panel .modpack-header.standalone-header {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.modrinth-grid .installed-addons-panel .modpack-toggle {
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transform: none !important;
+}
+
+.modrinth-grid .installed-addons-panel .modpack-title-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+
+.modrinth-grid .panel.small.installed-addons-panel .modpack-title-stack > span:first-child {
+  display: block;
+  overflow: visible;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.modrinth-grid .installed-addons-panel .modpack-subtitle {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.modrinth-grid .installed-addons-panel .standalone-delete-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  height: auto;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: none !important;
+}
+
+.modrinth-grid .installed-addons-panel .standalone-delete-all svg,
+.modrinth-grid .installed-addons-panel .modpack-delete-icon svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.modrinth-grid .panel.small.installed-addons-panel .modpack-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.modrinth-grid .panel.small.installed-addons-panel .modpack-category-pills span {
+  padding: 4px 6px;
+  line-height: 1.2;
+}
+
+.modrinth-grid .installed-addons-panel .addon-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 12px;
+}
+
+.modrinth-grid .installed-addons-panel .addon-row-main {
+  min-width: 0;
+  gap: 4px;
+}
+
+.modrinth-grid .installed-addons-panel .addon-row-main .addon-filename {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.modrinth-grid .installed-addons-panel .addon-row-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-width: none;
+  width: 100%;
+}
+
+.modrinth-grid .installed-addons-panel .addon-row-actions .outline-button {
+  min-width: 0;
+  width: 100%;
+  min-height: 36px;
+  height: 100%;
+  margin: 0;
+  padding: 8px 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: none !important;
+}
+
+/* One motion rhythm for pages, appearance, popovers and small feedback. */
+:root {
+  --motion-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --motion-feedback: 200ms;
+  --motion-enter: 480ms;
+  --motion-exit: 300ms;
+  --motion-layout: 400ms;
+  --motion-appearance: 640ms;
+}
+
+::view-transition { pointer-events: none; }
+::view-transition-group(root) { animation: none; }
+::view-transition-image-pair(root) { isolation: isolate; }
+::view-transition-old(root) {
+  z-index: 2;
+  mix-blend-mode: normal;
+  animation: ui-snapshot-out var(--motion-appearance) var(--motion-ease) both;
+}
+::view-transition-new(root) {
+  z-index: 1;
+  mix-blend-mode: normal;
+  animation: none;
+}
+html[data-ui-transition="page"]::view-transition-old(root) {
+  animation-duration: var(--motion-enter);
+}
+@keyframes ui-snapshot-out { to { opacity: 0; } }
+
+/* Snapshots must contain final colors, not halfway CSS color transitions. */
+html[data-ui-transition] *,
+html[data-ui-transition] *::before,
+html[data-ui-transition] *::after { transition: none !important; }
+
+/* A dismissed picker must not be baked into the old page/theme snapshot. */
+html[data-ui-transition] .custom-options[aria-hidden="true"],
+html[data-ui-transition] .author-version-menu[aria-hidden="true"] { visibility: hidden !important; }
+
+.workspace-shell .content > section,
+.workspace-shell .content .panel,
+.workspace-shell .content .profile-card,
+.workspace-shell .content .version-card,
+.workspace-shell .content .search-card,
+.workspace-shell .content .rich-news-card,
+.custom-options,
+.author-version-menu,
+.modal-overlay,
+.modal-content { animation: none !important; }
+
+button,
+.custom-option {
+  transition-property: background-color, border-color, color, box-shadow;
+  transition-duration: var(--motion-feedback);
+  transition-timing-function: var(--motion-ease);
+}
+
+.workspace-shell .button:hover,
+.workspace-shell .outline-button:hover,
+.workspace-shell .btn:hover,
+.modal-content .btn:hover,
+.launcher-sidebar .nav-button:hover,
+.launcher-sidebar .sidebar-wide-button:hover { transform: none; }
+
+/* These cards use CSS-owned hover transforms, not Framer layout transforms. */
+.workspace-shell .quick-card,
+.workspace-shell .rich-news-card,
+.workspace-shell .version-card,
+.workspace-shell .profile-card,
+.workspace-shell .search-card {
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: var(--motion-feedback);
+  transition-timing-function: var(--motion-ease);
+}
+
+.custom-select-trigger svg,
+.author-version-arrow,
+.settings-toggle-thumb,
+.toggle-pill .toggle-thumb { transition: transform var(--motion-layout) var(--motion-ease); }
+
+body.theme-light .settings-toggle-pill:not(.active) {
+  background: rgba(18, 24, 35, 0.12);
+  border-color: rgba(18, 24, 35, 0.2);
+}
+
+.notifications-panel {
+  --notifications-max-height: min(540px, calc(100vh - 130px));
+  display: block;
+  max-height: var(--notifications-max-height);
+  box-sizing: border-box;
+  transition: border-color var(--motion-feedback) var(--motion-ease), box-shadow var(--motion-feedback) var(--motion-ease);
+}
+.notifications-panel-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(var(--notifications-max-height) - 2px);
+  box-sizing: border-box;
+}
+.notification-log-list { margin: 0; }
+.notification-log-list > .notification-update-wrap { padding: 0; list-style: none; }
+.notification-log-list.is-empty { padding: 0; }
+.notification-log,
+.notifications-footer,
+.notification-update-wrap { transition-property: background-color, border-color, color, box-shadow; }
+
+.hero-carousel-card[data-paused="true"] .hero-progress span { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; }
+  .live-bg, .live-bg::before, .live-bg::after, .noise-overlay,
+  body.theme-light .live-bg, body.theme-light .live-bg::before,
+  body.theme-light .live-bg::after, body.theme-light .noise-overlay { animation: none !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
 }

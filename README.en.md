@@ -2,23 +2,29 @@
 
 # KuroLauncher
 
-**Current version: 0.5.1** 
+**Current version: 0.6.0**
 
 [Русский](README.md)
 
+Author and developer: [zxckurayami](https://github.com/zxckurayami).
+
 KuroLauncher is a Minecraft launcher for Windows with game profiles, a Modrinth browser, creator modpacks, skins, and a custom installer. It supports Russian and English, light and dark themes, color accents, and two font styles.
 
-## What's new in 0.5.1
+Version 0.6.0 moves the backend to Rust and Tauri 2, retaining the familiar React + TypeScript interface. Electron and Node.js are no longer required to run the application.
 
-- An iOS-style logo with a visible soft red gradient, a fine outline, and the familiar cube / K mark.
-- One editable vector source and a 2048 × 2048 PNG master for GitHub, the app, and the installer, with a multi-resolution Windows ICO.
-- One notification per crash, smooth transitions, and an opaque themed panel. Clearing history also removes logs and crash reports.
-- Skin removal also removes CustomSkinLoader; a removed mod is no longer silently reinstalled.
-- Correct local Minecraft usernames and offline UUIDs, plus fixes for signing out and signing back in.
-- Aligned search, settings, and profile forms, with quick access to each profile's folder.
-- Updated news, installer, release notes, and English documentation.
+## What's new in 0.6.0
 
-Full details: [0.5.1 release notes](docs/releases/0.5.1.md). [Version history](CHANGELOG.md).
+- Native downloads, file operations, and Minecraft launches without Electron or Node.js in the application.
+- Profiles, local accounts, Java, modloaders, Modrinth, CurseForge, skins, logs, and KuroBoost move to Rust.
+- Settings and installed add-ons are aligned, retaining the RU/EN interface, themes, accents, and branding.
+- Slower, consistent page, appearance, menu, and notification transitions. Rapid changes retain typed form values, and reduced-motion preferences are respected.
+- The original `%APPDATA%/KuroLauncher/kuro` data folder is reused. Updates retain existing settings.
+- Automatic GitHub release checks, a settings check button, and update notifications. Installation is user-initiated and verifies SHA-256.
+- The launcher window hides after Minecraft's process starts successfully and returns when the game exits or crashes. Failed starts leave it visible.
+- Refined installer with consistent step navigation, aligned controls, fixed footer actions, and Russian/English localization.
+- Exactly three home news cards: Rust/Tauri, GitHub updates, and the new installer.
+
+Full changes and tested compatibility limits: [0.6.0 release notes](docs/releases/0.6.0.md). [Version history](CHANGELOG.md).
 
 ## Features
 
@@ -33,6 +39,8 @@ Full details: [0.5.1 release notes](docs/releases/0.5.1.md). [Version history](C
 - Use local accounts with consistent Minecraft nicknames and offline UUIDs.
 - Review crash notifications, open the latest launch log, and clear log files.
 - Choose a language, font, theme, accent, and local launcher name, status, or avatar.
+- Check GitHub updates automatically or manually and install them from a notification.
+- Hide the launcher during gameplay and restore its window when Minecraft exits.
 - Install and uninstall through the custom KuroLauncher setup interface.
 
 Modloader and add-on availability depends on the selected Minecraft version. Local registration does not create an official Microsoft/Mojang session. [Offline LAN Compatibility](docs/offline-lan.md) documents the supported host setup and its limits; obtaining or refreshing Microsoft sessions is not implemented by that module.
@@ -54,6 +62,8 @@ Run the installer, choose an installation folder, and create a Minecraft profile
 
 Installed modpacks use their own game directory. **Open profile folder** opens the same directory used at launch.
 
+Once the game process starts successfully, the launcher hides its window while continuing to monitor Minecraft and collect logs. Normal exits and crashes restore the window automatically; failures before process creation leave the interface visible.
+
 ## Java and memory
 
 KuroLauncher selects a Java runtime using game metadata and modloader requirements. Downloaded Eclipse Temurin packages are checked using SHA-256 and the actual Java version before use.
@@ -66,17 +76,19 @@ The **Skins** tab supports local PNG uploads, classic/slim models, a resizable 3
 
 ## Development
 
-Requires Node.js 22.12+, npm, and JDK 17+ (`java` and `javac` in PATH).
+Requires Node.js 22.12+, npm, stable Rust (MSVC), Visual Studio C++ Build Tools, Windows SDK, and WebView2. JDK 17+ is only required to rebuild the bundled Offline LAN agent explicitly.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-`npm run dev` starts Vite and Electron together. To build the renderer and the Offline LAN module:
+`npm run dev` starts Vite and Tauri together. Build the frontend, native application, and run Rust checks with:
 
 ```sh
 npm run build
+npm run build:native
+npm run test:native
 ```
 
 To create the custom Windows installer, use Windows with .NET Framework 4.x:
@@ -85,15 +97,21 @@ To create the custom Windows installer, use Windows with .NET Framework 4.x:
 npm run package
 ```
 
-The result is `release/KuroLauncher-Setup-0.5.1-x64.exe`. The legacy NSIS build remains available as `npm run package:nsis`.
+The result is `release/KuroLauncher-Setup-0.6.0-x64.exe`. If WebView2 is absent, setup runs Microsoft's signed bootstrapper (internet required). Electron and Node.js are not shipped.
+
+Release files and current download sizes are listed in the [0.6.0 release](https://github.com/zxckurayami/KuroLauncher/releases/tag/v0.6.0). Installer size alone is not a measurement of runtime speed or RAM usage.
+
+Run `npm run test:desktop` to check the built application, `npm run test:ui-polish` for layout checks, and `npm run test:motion` for transitions and notifications in WebView2. Use `npm run audit:native` to audit active Rust dependencies. The optional `npm run test:native-minecraft` launches a real game using an existing local cache and an isolated temporary profile.
+
+Use `npm run test:lifecycle` to check native window hiding and restoration around JVM startup and exit with isolated user data.
 
 Branding is regenerated automatically during builds, or separately with `npm run build:branding`. See [logo sources and export sizes](logo/README.md).
 
-Run the focused checks with `npm run test:runtime`, `npm run test:ui-state`, `npm run test:auth`, `npm run test:skins`, and `npm run test:lan`.
+Focused tests for transition cancellation, overlapping changes, and reduced motion are available with `npm run test:motion-unit`.
 
 ## Technology
 
-Electron, React, TypeScript, Vite, minecraft-launcher-core, Modrinth API, CurseForge Web API, and CustomSkinLoader.
+Rust, Tauri 2, WebView2, React, TypeScript, Vite, a native Minecraft runtime, Modrinth API, CurseForge Web API, and CustomSkinLoader.
 
 Minecraft files are downloaded from official Mojang servers. Mod compatibility still depends on the chosen Minecraft, loader, and Java versions.
 

@@ -11,18 +11,18 @@ namespace KuroSetup
 {
     public static class KuroTheme
     {
-        public static readonly Color Bg = Color.FromArgb(8, 9, 12);
-        public static readonly Color Bg2 = Color.FromArgb(20, 15, 18);
-        public static readonly Color Panel = Color.FromArgb(24, 24, 30);
-        public static readonly Color Panel2 = Color.FromArgb(33, 26, 30);
+        public static readonly Color Bg = Color.FromArgb(16, 17, 20);
+        public static readonly Color Bg2 = Color.FromArgb(18, 19, 22);
+        public static readonly Color Panel = Color.FromArgb(24, 25, 28);
+        public static readonly Color Panel2 = Color.FromArgb(28, 29, 32);
         public static readonly Color Accent = Color.FromArgb(255, 46, 46);
         public static readonly Color AccentDark = Color.FromArgb(178, 0, 0);
-        public static readonly Color Border = Color.FromArgb(62, 255, 255, 255);
+        public static readonly Color Border = Color.FromArgb(38, 255, 255, 255);
         public static readonly Color AccentBorder = Color.FromArgb(150, 255, 46, 46);
         public static readonly Color Text = Color.FromArgb(245, 245, 248);
         public static readonly Color Muted = Color.FromArgb(172, 172, 182);
         public static readonly Font TitleFont = new Font("Segoe UI", 20f, FontStyle.Bold);
-        public static readonly Font H1Font = new Font("Segoe UI", 24f, FontStyle.Bold);
+        public static readonly Font H1Font = new Font("Segoe UI", 21f, FontStyle.Bold);
         public static readonly Font H2Font = new Font("Segoe UI", 15f, FontStyle.Bold);
         public static readonly Font BodyFont = new Font("Segoe UI", 10f, FontStyle.Regular);
         public static readonly Font SmallFont = new Font("Segoe UI", 8.5f, FontStyle.Regular);
@@ -98,18 +98,8 @@ namespace KuroSetup
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
-            using (LinearGradientBrush bg = new LinearGradientBrush(ClientRectangle, KuroTheme.Bg, KuroTheme.Bg2, 35f))
+            using (SolidBrush bg = new SolidBrush(KuroTheme.Bg))
                 g.FillRectangle(bg, ClientRectangle);
-
-            DrawGlow(g, -40, 40, 260, 64);
-            DrawGlow(g, 870, 52, 260, 40);
-            DrawGlow(g, 330, 500, 220, 28);
-
-            using (Pen grid = new Pen(Color.FromArgb(6, 255, 255, 255)))
-            {
-                for (int x = 0; x < Width; x += 48) g.DrawLine(grid, x, 52, x, Height - 72);
-                for (int y = 52; y < Height - 72; y += 48) g.DrawLine(grid, 0, y, Width, y);
-            }
 
             using (SolidBrush title = new SolidBrush(Color.FromArgb(210, 12, 13, 17)))
                 g.FillRectangle(title, 0, 0, Width, 52);
@@ -125,7 +115,7 @@ namespace KuroSetup
             using (SolidBrush muted = new SolidBrush(KuroTheme.Muted))
             {
                 SizeF titleSize = g.MeasureString(windowCaption, KuroTheme.StrongFont);
-                g.DrawString("v0.5.1", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
+                g.DrawString("v0.6.0", KuroTheme.SmallFont, muted, 70 + titleSize.Width, 19);
             }
 
             DrawWindowButton(g, Width - 98, 15, "−");

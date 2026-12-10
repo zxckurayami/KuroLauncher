@@ -1,10 +1,17 @@
 import type { LauncherProgress } from './launcher-activity'
+import type { UpdateState } from './LauncherUpdates'
 
 export {}
 
 declare global {
   interface Window {
     launcher: {
+      getUpdateState: () => Promise<UpdateState>
+      checkForUpdates: () => Promise<UpdateState>
+      installUpdate: () => Promise<UpdateState>
+      dismissUpdate: () => Promise<UpdateState>
+      onUpdateProgress: (listener: (event: any, state: UpdateState) => void) => void
+      removeUpdateProgress: (listener: (event: any, state: UpdateState) => void) => void
       fetchVersionManifest: () => Promise<Array<{ id: string; type: string; releaseTime: string }>>
       getInstalledVersions: () => Promise<Array<{ id: string; status: string; path: string }>>
       installVersion: (versionId: string) => Promise<boolean>

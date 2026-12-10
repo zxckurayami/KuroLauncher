@@ -26,18 +26,31 @@ function Invoke-External {
 
 Push-Location $root
 try {
-  Invoke-External { npm run build } 'npm run build'
-  Invoke-External { npx electron-builder --dir --win } 'electron-builder --dir'
+  Invoke-External { npm run build:native } 'Tauri Rust build'
 
   $customDir = Join-Path $root 'build\custom-installer'
   New-Item -ItemType Directory -Force -Path $customDir | Out-Null
+  $nativePayload = Join-Path $customDir 'native-payload'
+  New-Item -ItemType Directory -Force -Path $nativePayload | Out-Null
+  Copy-Item -LiteralPath (Join-Path $root 'src-tauri\target\release\KuroLauncher.exe') -Destination (Join-Path $nativePayload 'KuroLauncher.exe') -Force
+  $webviewBootstrapper = Join-Path $nativePayload 'MicrosoftEdgeWebview2Setup.exe'
+  if (-not (Test-Path -LiteralPath $webviewBootstrapper)) {
+    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $webviewBootstrapper -UseBasicParsing
+  }
+  # PowerShell 7 may pass its module search path to Windows PowerShell 5.
+  # Load the matching built-in module rather than an incompatible PS7 copy.
+  Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -Force
+  $signature = Get-AuthenticodeSignature -LiteralPath $webviewBootstrapper
+  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+    throw 'WebView2 bootstrapper does not have a valid Microsoft signature'
+  }
 
   $payload = Join-Path $customDir 'payload.zip'
   $payloadCompilerPath = 'build\custom-installer\payload.zip'
   Remove-Item -LiteralPath $payload -Force -ErrorAction SilentlyContinue
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
-    (Join-Path $root 'release\win-unpacked'),
+    $nativePayload,
     $payload,
     [System.IO.Compression.CompressionLevel]::Optimal,
     $false
@@ -61,7 +74,9 @@ try {
     installer\KuroSetupShared.cs `
     installer\KuroUninstaller.cs } 'compile uninstaller'
 
-  $installer = Join-Path (Join-Path $root 'release') $artifactName
+  $releaseDirectory = Join-Path $root 'release'
+  New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
+  $installer = Join-Path $releaseDirectory $artifactName
   Invoke-External { & $csc `
     /nologo `
     /target:winexe `

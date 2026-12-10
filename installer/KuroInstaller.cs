@@ -14,11 +14,16 @@ namespace KuroSetup
     static class InstallerProgram
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new InstallerForm());
+            InstallerForm form = new InstallerForm();
+            for (int i = 0; i + 1 < args.Length; i++) {
+                if (args[i] == "--update-dir") form.SetUpdateDirectory(args[i + 1]);
+                if (args[i] == "--lang") form.SetLanguage(args[i + 1]);
+            }
+            Application.Run(form);
         }
     }
 
@@ -31,8 +36,11 @@ namespace KuroSetup
         private int page;
         private string hover = "";
         private string openDropdown = "";
+        private string keyboardFocus = "";
+        private int dropdownFocus;
         private bool pathFocused;
         private int pathCaretIndex;
+        private bool pathSelected;
         private bool dragging;
         private Point dragStart;
 
@@ -41,11 +49,11 @@ namespace KuroSetup
         private string theme = "dark";
         private string ram = "4096 MB";
         private int javaMode;
+        private string customJavaPath = "java";
 
         private bool desktopShortcut = true;
         private bool startMenuShortcut = true;
         private bool kuroBoost = true;
-        private bool firewall = true;
         private bool autostart;
         private bool checkUpdates = true;
         private bool runLauncher = true;
@@ -73,6 +81,21 @@ namespace KuroSetup
             installPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KuroLauncher");
         }
 
+        public void SetUpdateDirectory(string directory)
+        {
+            string resolved = Path.GetFullPath(directory);
+            if (!Directory.Exists(resolved) || !File.Exists(Path.Combine(resolved, "KuroLauncher.exe")))
+                throw new ArgumentException("The update target is not a KuroLauncher installation.");
+            installPath = resolved;
+        }
+
+        public void SetLanguage(string value)
+        {
+            language = value == "en" ? "en" : "ru";
+            Text = T("windowTitle");
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -89,7 +112,7 @@ namespace KuroSetup
             else DrawFinish(g);
 
             DrawFooter(g);
-            DrawTracker(g, page);
+            DrawKeyboardFocus(g);
             DrawDropdown(g);
         }
 
@@ -152,6 +175,7 @@ namespace KuroSetup
             }
 
             string hit = HitTest(e.Location);
+            keyboardFocus = "";
 
             if (hit == "close")
             {
@@ -166,6 +190,13 @@ namespace KuroSetup
 
             if (installing) return;
 
+            ActivateControl(hit);
+
+            Invalidate();
+        }
+
+        private void ActivateControl(string hit)
+        {
             if (hit == "next") GoNext();
             else if (hit == "back") GoBack();
             else if (hit == "path") FocusPathField();
@@ -178,12 +209,83 @@ namespace KuroSetup
             else if (hit == "open") openFolder = !openFolder;
             else pathFocused = false;
 
-            Invalidate();
+        }
+
+        private string[] FocusOrder()
+        {
+            if (installing || page == 4) return new string[0];
+            if (page == 1) return new string[] { "path", "browse", "back", "next", "lang" };
+            if (page == 2) return new string[] { "component1", "component2", "component3", "component5", "back", "next", "lang" };
+            if (page == 3) return new string[] { "selectTheme", "selectLanguage", "selectRam", "selectJava", "updates", "back", "next", "lang" };
+            if (page == 5) return new string[] { "run", "open", "next", "lang" };
+            return new string[] { "next", "lang" };
+        }
+
+        protected override bool ProcessCmdKey(ref Message message, Keys keys)
+        {
+            Keys key = keys & Keys.KeyCode;
+            if (installing) return base.ProcessCmdKey(ref message, keys);
+            if (openDropdown.Length > 0)
+            {
+                int count = DropdownOptions(openDropdown).Length;
+                if (key == Keys.Up || key == Keys.Down)
+                {
+                    dropdownFocus = (dropdownFocus + (key == Keys.Up ? -1 : 1) + count) % count;
+                    Invalidate();
+                    return true;
+                }
+                if (key == Keys.Enter || key == Keys.Space)
+                {
+                    ApplyDropdownChoice(openDropdown, dropdownFocus);
+                    openDropdown = "";
+                    Invalidate();
+                    return true;
+                }
+                if (key == Keys.Escape) { openDropdown = ""; Invalidate(); return true; }
+            }
+            if (key == Keys.Tab)
+            {
+                openDropdown = "";
+                string[] order = FocusOrder();
+                int index = Array.IndexOf(order, keyboardFocus);
+                if (index < 0 && (keys & Keys.Shift) != 0) index = 0;
+                keyboardFocus = order[(index + (((keys & Keys.Shift) != 0) ? -1 : 1) + order.Length) % order.Length];
+                pathFocused = keyboardFocus == "path";
+                if (pathFocused) FocusPathField();
+                Invalidate();
+                return true;
+            }
+            if (!pathFocused && (key == Keys.Enter || key == Keys.Space))
+            {
+                ActivateControl(keyboardFocus.Length == 0 ? "next" : keyboardFocus);
+                Invalidate();
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keys);
+        }
+
+        private void DrawKeyboardFocus(Graphics g)
+        {
+            if (keyboardFocus.Length == 0 || installing) return;
+            Rectangle rect = GetSelectRect(keyboardFocus);
+            if (keyboardFocus == "next") rect = RectNext();
+            else if (keyboardFocus == "back") rect = RectBack();
+            else if (keyboardFocus == "path") rect = RectPath();
+            else if (keyboardFocus == "browse") rect = RectBrowse();
+            else if (keyboardFocus == "updates") rect = new Rectangle(272, 432, 648, 34);
+            else if (keyboardFocus == "run") rect = new Rectangle(292, 296, 600, 30);
+            else if (keyboardFocus == "open") rect = new Rectangle(292, 328, 600, 30);
+            else if (keyboardFocus.StartsWith("component")) rect = new Rectangle(290, 220 + int.Parse(keyboardFocus.Substring(9)) * 36, 612, 32);
+            if (rect.IsEmpty) return;
+            rect.Inflate(3, 3);
+            using (Pen pen = new Pen(KuroTheme.Accent, 1.5f))
+            using (GraphicsPath path = KuroTheme.Rounded(rect, 8)) g.DrawPath(pen, path);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (!pathFocused) return;
+            if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Home || e.KeyCode == Keys.End) pathSelected = false;
 
             if (e.Control && e.KeyCode == Keys.V)
             {
@@ -192,12 +294,14 @@ namespace KuroSetup
             }
             else if (e.Control && e.KeyCode == Keys.A)
             {
+                pathSelected = true;
                 pathCaretIndex = installPath.Length;
                 e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.Back)
             {
-                if (pathCaretIndex > 0 && installPath.Length > 0)
+                if (pathSelected) { installPath = ""; pathCaretIndex = 0; pathSelected = false; }
+                else if (pathCaretIndex > 0 && installPath.Length > 0)
                 {
                     installPath = installPath.Remove(pathCaretIndex - 1, 1);
                     pathCaretIndex--;
@@ -206,7 +310,8 @@ namespace KuroSetup
             }
             else if (e.KeyCode == Keys.Delete)
             {
-                if (pathCaretIndex >= 0 && pathCaretIndex < installPath.Length)
+                if (pathSelected) { installPath = ""; pathCaretIndex = 0; pathSelected = false; }
+                else if (pathCaretIndex >= 0 && pathCaretIndex < installPath.Length)
                     installPath = installPath.Remove(pathCaretIndex, 1);
                 e.SuppressKeyPress = true;
             }
@@ -274,9 +379,8 @@ namespace KuroSetup
             if (page == 0) page = 1;
             else if (page == 1)
             {
-                if (installPath.Trim().Length == 0)
+                if (!ValidateInstallPath())
                 {
-                    MessageBox.Show(this, T("chooseFolderWarning"), "KuroLauncher", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 page = 2;
@@ -315,7 +419,7 @@ namespace KuroSetup
             {
                 case "windowTitle": return ru ? "Установка KuroLauncher" : "KuroLauncher Setup";
                 case "welcomeTitle": return ru ? "Установка KuroLauncher" : "KuroLauncher Setup";
-                case "welcomeText": return ru ? "Версия 0.5.1: новый логотип, плавные уведомления о вылетах, удобное управление скинами и профилями, русский и английский интерфейс." : "Version 0.5.1: a new logo, smooth crash notifications, improved skin and profile management, and a Russian/English interface.";
+                case "welcomeText": return ru ? "Версия 0.6.0: нативная основа Rust и Tauri 2, привычный интерфейс, профили Minecraft, мастерская, скины и уведомления." : "Version 0.6.0: a native Rust and Tauri 2 foundation with the familiar interface, Minecraft profiles, workshop, skins, and notifications.";
                 case "featureFast": return ru ? "Быстрый запуск игры" : "Fast game launch";
                 case "featureMods": return ru ? "Моды, сборки и профили" : "Mods, builds, and profiles";
                 case "featureBoost": return ru ? "KuroBoost и настройки лаунчера" : "KuroBoost and launcher settings";
@@ -325,7 +429,7 @@ namespace KuroSetup
                 case "folderTitle": return ru ? "Выбор папки установки" : "Choose install folder";
                 case "folderText": return ru ? "Выберите папку, куда будут распакованы файлы лаунчера и деинсталлятор." : "Choose where launcher files and the uninstaller will be placed.";
                 case "browse": return ru ? "Обзор..." : "Browse...";
-                case "requiredSpace": return ru ? "Требуется места: 512 MB" : "Required space: 512 MB";
+                case "requiredSpace": return ru ? "Файлы лаунчера: около 50 MB. WebView2 — дополнительно." : "Launcher files: about 50 MB. WebView2 is additional.";
                 case "freeSpace": return ru ? "Свободно места: " : "Free space: ";
                 case "folderDialog": return ru ? "Выберите папку установки KuroLauncher" : "Choose KuroLauncher install folder";
                 case "chooseFolderWarning": return ru ? "Укажите папку установки." : "Choose an install folder.";
@@ -350,10 +454,11 @@ namespace KuroSetup
                 case "languageLabel": return ru ? "Язык лаунчера" : "Launcher language";
                 case "memoryLabel": return ru ? "Память для Minecraft" : "Minecraft memory";
                 case "javaLabel": return ru ? "Путь к Java" : "Java path";
-                case "updatesLabel": return ru ? "Проверить обновления после установки" : "Check for updates after installation";
+                case "updatesLabel": return ru ? "Автоматически проверять обновления GitHub" : "Automatically check for GitHub updates";
                 case "themeDark": return ru ? "Тёмная (рекомендуется)" : "Dark (recommended)";
                 case "themeLight": return ru ? "Светлая" : "Light";
                 case "javaAuto": return ru ? "Автоматический выбор" : "Automatic selection";
+                case "javaBrowse": return ru ? "Выбрать java.exe..." : "Choose java.exe...";
 
                 case "installStep": return ru ? "Установка" : "Installing";
                 case "installTitle": return ru ? "Установка..." : "Installing...";
@@ -370,7 +475,7 @@ namespace KuroSetup
                 case "uninstallerMissing": return ru ? "В установщик не встроен деинсталлятор." : "The uninstaller is not embedded in the installer.";
 
                 case "finishStep": return ru ? "Готово" : "Done";
-                case "finishTitle": return ru ? "Установка завершена!" : "Installation complete!";
+                case "finishTitle": return ru ? "Установка завершена" : "Installation complete";
                 case "finishText": return ru ? "KuroLauncher установлен. В папке лаунчера находится деинсталлятор в таком же стиле." : "KuroLauncher has been installed. The launcher folder includes a matching custom uninstaller.";
                 case "runLauncher": return ru ? "Запустить KuroLauncher" : "Launch KuroLauncher";
                 case "openFolder": return ru ? "Открыть папку лаунчера" : "Open launcher folder";
@@ -404,6 +509,7 @@ namespace KuroSetup
         {
             if (string.IsNullOrEmpty(text)) return;
             text = text.Replace("\r", "").Replace("\n", "");
+            if (pathSelected) { installPath = ""; pathCaretIndex = 0; pathSelected = false; }
             pathCaretIndex = Math.Max(0, Math.Min(installPath.Length, pathCaretIndex));
             installPath = installPath.Insert(pathCaretIndex, text);
             pathCaretIndex += text.Length;
@@ -414,6 +520,8 @@ namespace KuroSetup
         {
             pathFocused = false;
             openDropdown = openDropdown == key ? "" : key;
+            dropdownFocus = 0;
+            for (int i = 0; i < DropdownOptions(key).Length; i++) if (IsDropdownSelected(key, i)) dropdownFocus = i;
         }
 
         private void ApplyDropdownChoice(string key, int optionIndex)
@@ -434,7 +542,19 @@ namespace KuroSetup
             }
             else if (key == "selectJava")
             {
-                javaMode = optionIndex == 0 ? 0 : 1;
+                if (optionIndex == 0) javaMode = 0;
+                else using (OpenFileDialog dialog = new OpenFileDialog())
+                {
+                    dialog.Title = T("javaBrowse");
+                    dialog.Filter = "Java (java.exe; javaw.exe)|java.exe;javaw.exe";
+                    dialog.CheckFileExists = true;
+                    dialog.Multiselect = false;
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                    {
+                        customJavaPath = Path.GetFullPath(dialog.FileName);
+                        javaMode = 1;
+                    }
+                }
             }
         }
 
@@ -463,12 +583,12 @@ namespace KuroSetup
             if (hit == "component1") desktopShortcut = !desktopShortcut;
             else if (hit == "component2") startMenuShortcut = !startMenuShortcut;
             else if (hit == "component3") kuroBoost = !kuroBoost;
-            else if (hit == "component4") firewall = !firewall;
             else if (hit == "component5") autostart = !autostart;
         }
 
         private void StartInstall()
         {
+            if (!ValidateInstallPath()) return;
             page = 4;
             installing = true;
             installProgress = 0;
@@ -485,6 +605,7 @@ namespace KuroSetup
                 Directory.CreateDirectory(installPath);
                 SetProgress(4, T("prepFolder"));
                 ExtractPayload();
+                EnsureWebViewRuntime();
                 SetProgress(82, T("writeUninstaller"));
                 WriteUninstaller();
                 SetProgress(88, T("createShortcuts"));
@@ -521,7 +642,7 @@ namespace KuroSetup
                 {
                     installProgress = Math.Max(0, Math.Min(100, value));
                     installStatus = text;
-                    Invalidate(new Rectangle(240, 300, 620, 84));
+                    Invalidate(new Rectangle(272, 280, 648, 88));
                 }));
             }
             catch { }
@@ -529,18 +650,12 @@ namespace KuroSetup
 
         private void DrawShell(Graphics g)
         {
-            using (LinearGradientBrush bg = new LinearGradientBrush(ClientRectangle, KuroTheme.Bg, KuroTheme.Bg2, 35f))
+            using (SolidBrush bg = new SolidBrush(KuroTheme.Bg))
                 g.FillRectangle(bg, ClientRectangle);
-
-            DrawGlow(g, -35, 60, 260, 58);
-            DrawGlow(g, 870, 70, 260, 38);
-            DrawGlow(g, 330, 500, 220, 24);
-
-            using (Pen grid = new Pen(Color.FromArgb(6, 255, 255, 255)))
-            {
-                for (int x = 0; x < Width; x += 48) g.DrawLine(grid, x, TitleHeight, x, FooterTop);
-                for (int y = TitleHeight; y < FooterTop; y += 48) g.DrawLine(grid, 0, y, Width, y);
-            }
+            using (SolidBrush side = new SolidBrush(Color.FromArgb(13, 14, 17)))
+                g.FillRectangle(side, 0, TitleHeight, 224, FooterTop - TitleHeight);
+            using (Pen divider = new Pen(KuroTheme.Border)) g.DrawLine(divider, 224, TitleHeight, 224, FooterTop);
+            DrawPanel(g, new Rectangle(248, 84, 704, 396), 12);
 
             using (SolidBrush title = new SolidBrush(Color.FromArgb(220, 12, 13, 17)))
                 g.FillRectangle(title, 0, 0, Width, TitleHeight);
@@ -552,88 +667,86 @@ namespace KuroSetup
 
             DrawLogoMark(g, 24, 15, 24);
             TextRenderer.DrawText(g, T("windowTitle"), KuroTheme.StrongFont, new Rectangle(58, 15, 170, 24), KuroTheme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
-            TextRenderer.DrawText(g, "v0.5.1", KuroTheme.SmallFont, new Rectangle(230, 15, 80, 24), KuroTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            TextRenderer.DrawText(g, "v0.6.0", KuroTheme.SmallFont, new Rectangle(230, 15, 80, 24), KuroTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
 
             DrawWindowButton(g, RectMin(), "−", hover == "min");
             DrawWindowButton(g, RectClose(), "×", hover == "close");
 
-            using (Pen border = new Pen(Color.FromArgb(70, 255, 46, 46)))
+            using (Pen border = new Pen(KuroTheme.Border))
                 g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
+            DrawTracker(g, page);
+            if (!installing) DrawSelect(g, RectLang(), language == "ru" ? "Русский" : "English", hover == "lang" || openDropdown == "lang");
         }
 
         private void DrawWelcome(Graphics g)
         {
-            DrawHero(g, new Rectangle(38, 86, 352, 332));
-
-            DrawText(g, T("welcomeTitle"), 448, 136, 450, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("welcomeText"), 448, 190, 420, 64, KuroTheme.BodyFont, KuroTheme.Muted);
-            DrawFeature(g, 448, 288, "01", T("featureFast"));
-            DrawFeature(g, 448, 336, "02", T("featureMods"));
-            DrawFeature(g, 448, 384, "03", T("featureBoost"));
-            DrawSelect(g, RectLang(), language == "ru" ? "Русский" : "English", hover == "lang" || openDropdown == "lang");
+            if (logo != null) g.DrawImage(logo, new Rectangle(272, 108, 68, 68));
+            DrawText(g, T("welcomeTitle"), 356, 110, 568, 42, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, IsRu() ? "Minecraft, ваши сборки и профили" : "Minecraft, your modpacks and profiles", 356, 152, 568, 24, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawText(g, T("welcomeText"), 272, 196, 648, 56, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawFeature(g, 272, 276, "check", T("featureFast"));
+            DrawFeature(g, 272, 328, "check", T("featureMods"));
+            DrawFeature(g, 272, 380, "check", IsRu() ? "Обновления прямо из GitHub" : "Updates directly from GitHub");
         }
 
         private void DrawFolder(Graphics g)
         {
-            DrawStageBadge(g, "folder", StepText(2), T("folderStep"));
-            DrawText(g, T("folderTitle"), 240, 126, 560, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("folderText"), 240, 178, 560, 44, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawText(g, T("folderTitle"), 272, 108, 648, 48, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, T("folderText"), 272, 164, 648, 48, KuroTheme.BodyFont, KuroTheme.Muted);
             DrawField(g, RectPath(), installPath, pathFocused);
             DrawButton(g, RectBrowse(), T("browse"), false, hover == "browse");
-            DrawText(g, T("requiredSpace"), 240, 338, 280, 28, KuroTheme.BodyFont, KuroTheme.Text);
-            DrawText(g, T("freeSpace") + GetFreeSpaceText(installPath), 240, 376, 340, 28, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("requiredSpace"), 272, 312, 600, 28, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("freeSpace") + GetFreeSpaceText(installPath), 272, 348, 600, 28, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawText(g, IsRu() ? "Профили, миры и настройки в папке данных сохранятся при обновлении." : "Profiles, worlds, and settings in your data folder are retained when updating.", 272, 404, 648, 48, KuroTheme.SmallFont, KuroTheme.Muted);
         }
 
         private void DrawComponents(Graphics g)
         {
-            DrawStageBadge(g, "settings", StepText(3), T("componentsStep"));
-            DrawText(g, T("componentsTitle"), 240, 112, 560, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("componentsText"), 240, 160, 580, 36, KuroTheme.BodyFont, KuroTheme.Muted);
-            Rectangle card = new Rectangle(240, 200, 570, 242);
+            DrawText(g, T("componentsTitle"), 272, 108, 648, 48, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, T("componentsText"), 272, 160, 648, 32, KuroTheme.BodyFont, KuroTheme.Muted);
+            Rectangle card = new Rectangle(272, 204, 648, 242);
             DrawPanel(g, card, 12);
 
             DrawCheckRow(g, card, 0, "KuroLauncher", T("required"), true, false);
             DrawCheckRow(g, card, 1, T("desktopShortcut"), T("recommended"), desktopShortcut, true);
             DrawCheckRow(g, card, 2, T("startShortcut"), T("recommended"), startMenuShortcut, true);
             DrawCheckRow(g, card, 3, T("boostProfile"), T("recommended"), kuroBoost, true);
-            DrawCheckRow(g, card, 4, T("firewall"), T("later"), firewall, true);
+            DrawCheckRow(g, card, 4, "Microsoft WebView2", T("required"), true, false);
             DrawCheckRow(g, card, 5, T("autostart"), T("optional"), autostart, true);
-            DrawText(g, T("requiredSpace"), 240, 446, 260, 22, KuroTheme.SmallFont, KuroTheme.Muted);
         }
 
         private void DrawSettings(Graphics g)
         {
-            DrawStageBadge(g, "settings", StepText(4), T("settingsStep"));
-            DrawText(g, T("settingsTitle"), 230, 108, 560, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("settingsText"), 230, 154, 560, 32, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawText(g, T("settingsTitle"), 272, 108, 648, 48, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, T("settingsText"), 272, 158, 648, 32, KuroTheme.BodyFont, KuroTheme.Muted);
 
-            DrawText(g, T("themeLabel"), 230, 206, 250, 30, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("themeLabel"), 272, 212, 250, 32, KuroTheme.BodyFont, KuroTheme.Text);
             DrawSelect(g, RectTheme(), theme == "dark" ? T("themeDark") : T("themeLight"), hover == "selectTheme" || openDropdown == "selectTheme");
-            DrawText(g, T("languageLabel"), 230, 264, 250, 30, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("languageLabel"), 272, 268, 250, 32, KuroTheme.BodyFont, KuroTheme.Text);
             DrawSelect(g, RectLanguage(), language == "ru" ? "Русский" : "English", hover == "selectLanguage" || openDropdown == "selectLanguage");
-            DrawText(g, T("memoryLabel"), 230, 322, 250, 30, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("memoryLabel"), 272, 324, 250, 32, KuroTheme.BodyFont, KuroTheme.Text);
             DrawSelect(g, RectRam(), ram, hover == "selectRam" || openDropdown == "selectRam");
-            DrawText(g, T("javaLabel"), 230, 380, 250, 30, KuroTheme.BodyFont, KuroTheme.Text);
-            DrawSelect(g, RectJava(), javaMode == 0 ? T("javaAuto") : "java", hover == "selectJava" || openDropdown == "selectJava");
-            DrawCheckbox(g, 230, 446, checkUpdates, true);
-            DrawText(g, T("updatesLabel"), 260, 440, 360, 30, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, T("javaLabel"), 272, 380, 250, 32, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawSelect(g, RectJava(), javaMode == 0 ? T("javaAuto") : customJavaPath, hover == "selectJava" || openDropdown == "selectJava");
+            DrawCheckbox(g, 272, 438, checkUpdates, true);
+            DrawText(g, T("updatesLabel"), 304, 432, 600, 30, KuroTheme.BodyFont, KuroTheme.Text);
         }
 
         private void DrawInstalling(Graphics g)
         {
-            DrawStageBadge(g, "install", StepText(5), T("installStep"));
-            DrawText(g, T("installTitle"), 250, 190, 420, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("installText"), 250, 240, 520, 54, KuroTheme.BodyFont, KuroTheme.Muted);
-            DrawText(g, installStatus, 250, 318, 440, 28, KuroTheme.BodyFont, KuroTheme.Text);
-            DrawProgress(g, new Rectangle(250, 356, 560, 12), installProgress);
+            DrawText(g, T("installTitle"), 272, 108, 648, 48, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, T("installText"), 272, 164, 648, 56, KuroTheme.BodyFont, KuroTheme.Muted);
+            DrawText(g, installStatus, 272, 280, 552, 48, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, installProgress + "%", 840, 280, 80, 48, KuroTheme.H2Font, KuroTheme.Text, HorizontalAlignment.Right);
+            DrawProgress(g, new Rectangle(272, 348, 648, 8), installProgress);
+            DrawText(g, IsRu() ? "Не закрывайте установщик до завершения. Ваши профили и миры останутся на месте." : "Keep setup open until it finishes. Your profiles and worlds will remain in place.", 272, 388, 648, 44, KuroTheme.SmallFont, KuroTheme.Muted);
         }
 
         private void DrawFinish(Graphics g)
         {
-            DrawStageBadge(g, "check", StepText(6), T("finishStep"));
-            DrawText(g, T("finishTitle"), 250, 160, 520, 48, KuroTheme.H1Font, KuroTheme.Text);
-            DrawText(g, T("finishText"), 250, 214, 540, 54, KuroTheme.BodyFont, KuroTheme.Muted);
-            Rectangle card = new Rectangle(250, 308, 380, 92);
+            DrawText(g, T("finishTitle"), 272, 108, 648, 48, KuroTheme.H1Font, KuroTheme.Text);
+            DrawText(g, T("finishText"), 272, 164, 648, 56, KuroTheme.BodyFont, KuroTheme.Muted);
+            Rectangle card = new Rectangle(272, 276, 648, 116);
             DrawPanel(g, card, 10);
             DrawCheckbox(g, card.X + 22, card.Y + 26, runLauncher, true);
             DrawText(g, T("runLauncher"), card.X + 52, card.Y + 20, 280, 28, KuroTheme.BodyFont, KuroTheme.Text);
@@ -643,6 +756,7 @@ namespace KuroSetup
 
         private void DrawFooter(Graphics g)
         {
+            DrawText(g, IsRu() ? "KuroLauncher 0.6.0" : "KuroLauncher 0.6.0", 248, 532, 280, 28, KuroTheme.SmallFont, KuroTheme.Muted);
             if (page > 0 && page < 4) DrawButton(g, RectBack(), T("back"), false, hover == "back");
             if (page < 3) DrawButton(g, RectNext(), T("next"), true, hover == "next");
             else if (page == 3) DrawButton(g, RectNext(), T("installButton"), true, hover == "next");
@@ -652,16 +766,16 @@ namespace KuroSetup
         private void DrawTracker(Graphics g, int step)
         {
             string[] names = new string[] { T("startStep"), T("folderStep"), T("componentsStep"), T("settingsStep"), T("installStep"), T("finishStep") };
-            string caption = T("step") + " " + (step + 1).ToString("00") + "/06  •  " + names[Math.Max(0, Math.Min(5, step))];
-            TextRenderer.DrawText(g, caption, KuroTheme.SmallFont, new Rectangle(378, 470, 260, 18), KuroTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            int x = 378;
-            int y = 496;
             for (int i = 0; i < 6; i++)
             {
-                Rectangle segment = new Rectangle(x + i * 44, y, 38, 5);
-                using (SolidBrush brush = new SolidBrush(i <= step ? KuroTheme.Accent : Color.FromArgb(64, 255, 255, 255)))
-                using (GraphicsPath path = KuroTheme.Rounded(segment, 3))
-                    g.FillPath(brush, path);
+                Rectangle row = new Rectangle(16, 100 + i * 52, 192, 44);
+                if (i == step) {
+                    using (GraphicsPath shape = KuroTheme.Rounded(row, 8))
+                    using (SolidBrush fill = new SolidBrush(Color.FromArgb(39, 27, 30))) g.FillPath(fill, shape);
+                    using (SolidBrush accent = new SolidBrush(KuroTheme.Accent)) g.FillRectangle(accent, row.X, row.Y + 8, 3, 28);
+                }
+                DrawText(g, i < step ? "✓" : (i + 1).ToString(), row.X + 14, row.Y + 8, 24, 28, KuroTheme.StrongFont, i <= step ? KuroTheme.Accent : KuroTheme.Muted, HorizontalAlignment.Center);
+                DrawText(g, names[i], row.X + 48, row.Y + 8, 132, 28, KuroTheme.StrongFont, i == step ? KuroTheme.Text : KuroTheme.Muted);
             }
         }
 
@@ -685,7 +799,7 @@ namespace KuroSetup
                 g.DrawPath(pen, path);
             }
             TextRenderer.DrawText(g, "KUROLAUNCHER", KuroTheme.StrongFont, top, KuroTheme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, IsRu() ? "0.5.1  •  кастомный установщик" : "0.5.1  •  custom setup", KuroTheme.SmallFont, new Rectangle(top.X, top.Y + 28, top.Width, 22), KuroTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, IsRu() ? "0.6.0  •  кастомный установщик" : "0.6.0  •  custom setup", KuroTheme.SmallFont, new Rectangle(top.X, top.Y + 28, top.Width, 22), KuroTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
             Rectangle logoRect = new Rectangle(rect.X + (rect.Width - 112) / 2, rect.Y + 128, 112, 112);
             if (logo != null) g.DrawImage(logo, logoRect);
@@ -703,10 +817,10 @@ namespace KuroSetup
 
         private void DrawFeature(Graphics g, int x, int y, string index, string text)
         {
-            Rectangle chip = new Rectangle(x, y, 48, 34);
+            Rectangle chip = new Rectangle(x, y, 648, 40);
             DrawPanel(g, chip, 8);
-            TextRenderer.DrawText(g, index, KuroTheme.SmallFont, chip, KuroTheme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            DrawText(g, text, x + 66, y + 6, 320, 26, KuroTheme.BodyFont, KuroTheme.Text);
+            DrawText(g, "✓", x + 12, y + 6, 24, 28, KuroTheme.StrongFont, KuroTheme.Accent, HorizontalAlignment.Center);
+            DrawText(g, text, x + 48, y + 6, 584, 28, KuroTheme.BodyFont, KuroTheme.Text);
         }
 
         private void DrawStageBadge(Graphics g, string kind, string stepText, string caption)
@@ -841,7 +955,7 @@ namespace KuroSetup
             {
                 Rectangle row = new Rectangle(rect.X + 4, rect.Y + 4 + i * 34, rect.Width - 8, 32);
                 bool selected = IsDropdownSelected(openDropdown, i);
-                bool hot = hover == "drop" + i;
+                bool hot = hover == "drop" + i || (keyboardFocus.Length > 0 && dropdownFocus == i);
                 if (selected || hot)
                 {
                     using (GraphicsPath path = KuroTheme.Rounded(row, 6))
@@ -862,6 +976,8 @@ namespace KuroSetup
                 g.DrawPath(pen, path);
             }
             Rectangle textRect = new Rectangle(rect.X + 12, rect.Y + 6, rect.Width - 24, rect.Height - 8);
+            if (active && pathSelected)
+                using (SolidBrush selected = new SolidBrush(Color.FromArgb(90, KuroTheme.Accent))) g.FillRectangle(selected, textRect);
             TextRenderer.DrawText(g, text, KuroTheme.BodyFont, textRect, KuroTheme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             if (active)
             {
@@ -894,7 +1010,7 @@ namespace KuroSetup
         private void DrawPanel(Graphics g, Rectangle rect, int radius)
         {
             using (GraphicsPath path = KuroTheme.Rounded(rect, radius))
-            using (LinearGradientBrush brush = new LinearGradientBrush(rect, Color.FromArgb(125, KuroTheme.Panel), Color.FromArgb(78, KuroTheme.Panel2), 22f))
+            using (SolidBrush brush = new SolidBrush(KuroTheme.Panel))
             using (Pen pen = new Pen(KuroTheme.Border))
             {
                 g.FillPath(brush, path);
@@ -969,14 +1085,15 @@ namespace KuroSetup
             if (RectMin().Contains(p)) return "min";
             if (RectBack().Contains(p) && page > 0 && page < 4) return "back";
             if (RectNext().Contains(p) && (page < 4 || page == 5)) return "next";
-            if (page == 0 && RectLang().Contains(p)) return "lang";
+            if (!installing && RectLang().Contains(p)) return "lang";
             if (page == 1 && RectBrowse().Contains(p)) return "browse";
             if (page == 1 && RectPath().Contains(p)) return "path";
             if (page == 2)
             {
-                Rectangle card = new Rectangle(240, 200, 570, 242);
+                Rectangle card = new Rectangle(272, 204, 648, 242);
                 for (int i = 1; i <= 5; i++)
                 {
+                    if (i == 4) continue;
                     Rectangle row = new Rectangle(card.X + 18, card.Y + 16 + i * 36, card.Width - 36, 32);
                     if (row.Contains(p)) return "component" + i;
                 }
@@ -987,12 +1104,12 @@ namespace KuroSetup
                 if (RectLanguage().Contains(p)) return "selectLanguage";
                 if (RectRam().Contains(p)) return "selectRam";
                 if (RectJava().Contains(p)) return "selectJava";
-                if (new Rectangle(230, 440, 390, 34).Contains(p)) return "updates";
+                if (new Rectangle(272, 432, 648, 34).Contains(p)) return "updates";
             }
             if (page == 5)
             {
-                if (new Rectangle(272, 328, 330, 30).Contains(p)) return "run";
-                if (new Rectangle(272, 360, 330, 30).Contains(p)) return "open";
+                if (new Rectangle(292, 296, 600, 30).Contains(p)) return "run";
+                if (new Rectangle(292, 328, 600, 30).Contains(p)) return "open";
             }
             return "";
         }
@@ -1001,13 +1118,13 @@ namespace KuroSetup
         private Rectangle RectClose() { return new Rectangle(926, 15, 28, 22); }
         private Rectangle RectBack() { return new Rectangle(636, 529, 126, 42); }
         private Rectangle RectNext() { return new Rectangle(790, 529, 150, 42); }
-        private Rectangle RectLang() { return new Rectangle(38, 438, 144, 38); }
-        private Rectangle RectBrowse() { return new Rectangle(726, 234, 112, 42); }
-        private Rectangle RectPath() { return new Rectangle(240, 236, 470, 34); }
-        private Rectangle RectTheme() { return new Rectangle(558, 192, 310, 38); }
-        private Rectangle RectLanguage() { return new Rectangle(558, 250, 310, 38); }
-        private Rectangle RectRam() { return new Rectangle(558, 308, 310, 38); }
-        private Rectangle RectJava() { return new Rectangle(558, 366, 310, 38); }
+        private Rectangle RectLang() { return new Rectangle(16, 444, 192, 40); }
+        private Rectangle RectBrowse() { return new Rectangle(804, 236, 116, 44); }
+        private Rectangle RectPath() { return new Rectangle(272, 236, 516, 44); }
+        private Rectangle RectTheme() { return new Rectangle(580, 204, 340, 44); }
+        private Rectangle RectLanguage() { return new Rectangle(580, 260, 340, 44); }
+        private Rectangle RectRam() { return new Rectangle(580, 316, 340, 44); }
+        private Rectangle RectJava() { return new Rectangle(580, 372, 340, 44); }
         private Rectangle RectPathInflated()
         {
             Rectangle rect = RectPath();
@@ -1051,7 +1168,7 @@ namespace KuroSetup
             if (key == "lang" || key == "selectLanguage") return new string[] { "Русский", "English" };
             if (key == "selectTheme") return new string[] { T("themeDark"), T("themeLight") };
             if (key == "selectRam") return new string[] { "4096 MB", "6144 MB", "8192 MB" };
-            if (key == "selectJava") return new string[] { T("javaAuto"), "java" };
+            if (key == "selectJava") return new string[] { T("javaAuto"), T("javaBrowse") };
             return new string[0];
         }
 
@@ -1094,8 +1211,8 @@ namespace KuroSetup
                 foreach (ZipArchiveEntry entry in archive.Entries)
                 {
                     string target = Path.GetFullPath(Path.Combine(installPath, entry.FullName));
-                    string root = Path.GetFullPath(installPath);
-                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                    string root = Path.GetFullPath(installPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Invalid archive entry");
 
                     if (entry.FullName.EndsWith("/") || entry.FullName.EndsWith("\\"))
                     {
@@ -1105,13 +1222,68 @@ namespace KuroSetup
                     {
                         string dir = Path.GetDirectoryName(target);
                         if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                        if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
-                        entry.ExtractToFile(target, true);
+                        string pending = target + ".pending-" + Guid.NewGuid().ToString("N");
+                        try
+                        {
+                            entry.ExtractToFile(pending, false);
+                            if (File.Exists(target))
+                            {
+                                File.SetAttributes(target, FileAttributes.Normal);
+                                File.Replace(pending, target, target + ".previous", true);
+                            }
+                            else File.Move(pending, target);
+                        }
+                        finally { if (File.Exists(pending)) File.Delete(pending); }
                     }
                     index++;
                     int progress = 6 + (index * 74 / total);
                     SetProgress(progress, T("extracting") + progress + "%");
                 }
+            }
+        }
+
+        private bool ValidateInstallPath()
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(installPath) || !Path.IsPathRooted(installPath)) throw new ArgumentException();
+                string resolved = Path.GetFullPath(installPath).TrimEnd(Path.DirectorySeparatorChar);
+                string drive = Path.GetPathRoot(resolved).TrimEnd(Path.DirectorySeparatorChar);
+                if (string.Equals(resolved, drive, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException();
+                foreach (Environment.SpecialFolder folder in new Environment.SpecialFolder[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.DesktopDirectory })
+                    if (string.Equals(resolved, Environment.GetFolderPath(folder).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) throw new ArgumentException();
+                installPath = resolved;
+                return true;
+            }
+            catch
+            {
+                MessageBox.Show(this, IsRu() ? "Выберите отдельную папку для KuroLauncher, а не корень диска или системную папку." : "Choose a dedicated KuroLauncher folder, not a drive root or system folder.", "KuroLauncher", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+        }
+
+        private void EnsureWebViewRuntime()
+        {
+            string client = @"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+            foreach (RegistryHive hive in new RegistryHive[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            foreach (RegistryView view in new RegistryView[] { RegistryView.Registry32, RegistryView.Registry64 })
+            {
+                using (RegistryKey root = RegistryKey.OpenBaseKey(hive, view))
+                using (RegistryKey key = root.OpenSubKey(client))
+                {
+                    string version = key == null ? "" : Convert.ToString(key.GetValue("pv", ""));
+                    if (version.Length > 0 && version != "0.0.0.0") return;
+                }
+            }
+            SetProgress(80, IsRu() ? "Установка Microsoft WebView2..." : "Installing Microsoft WebView2...");
+            string bootstrapper = Path.Combine(installPath, "MicrosoftEdgeWebview2Setup.exe");
+            ProcessStartInfo info = new ProcessStartInfo(bootstrapper, "/silent /install");
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            using (Process process = Process.Start(info))
+            {
+                if (!process.WaitForExit(300000)) throw new InvalidOperationException("WebView2 installation timed out. Run MicrosoftEdgeWebview2Setup.exe and retry.");
+                if (process.ExitCode != 0) throw new InvalidOperationException("WebView2 installation failed: " + process.ExitCode);
             }
         }
 
@@ -1177,20 +1349,29 @@ namespace KuroSetup
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuroLauncher", "kuro");
             Directory.CreateDirectory(dir);
+            // An update must retain the user's existing launcher settings.
+            if (File.Exists(Path.Combine(dir, "settings.json"))) return;
+            File.WriteAllText(Path.Combine(dir, "settings.json"), BuildSettingsJson());
+        }
+
+        private string BuildSettingsJson()
+        {
             string ramValue = ram.StartsWith("8192") ? "8G" : (ram.StartsWith("6144") ? "6G" : "4G");
+            string javaValue = (javaMode == 0 ? "java" : customJavaPath).Replace("\\", "\\\\").Replace("\"", "\\\"");
             string json =
                 "{\r\n" +
                 "  \"theme\": \"" + theme + "\",\r\n" +
                 "  \"language\": \"" + language + "\",\r\n" +
                 "  \"fontStyle\": \"classic\",\r\n" +
-                "  \"javaPath\": \"java\",\r\n" +
+                "  \"javaPath\": \"" + javaValue + "\",\r\n" +
                 "  \"ram\": \"" + ramValue + "\",\r\n" +
                 "  \"accent\": \"red\",\r\n" +
                 "  \"fullscreen\": false,\r\n" +
                 "  \"kuroBoost\": " + (kuroBoost ? "true" : "false") + ",\r\n" +
+                "  \"checkUpdates\": " + (checkUpdates ? "true" : "false") + ",\r\n" +
                 "  \"kuroBoostPreset\": \"ai\"\r\n" +
                 "}\r\n";
-            File.WriteAllText(Path.Combine(dir, "settings.json"), json);
+            return json;
         }
 
         private void WriteRegistry()
@@ -1201,13 +1382,19 @@ namespace KuroSetup
                 string uninstall = Path.Combine(installPath, "Uninstall KuroLauncher.exe");
                 RegistryKey key = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\KuroLauncher");
                 key.SetValue("DisplayName", "KuroLauncher");
-                key.SetValue("DisplayVersion", "0.5.1");
-                key.SetValue("Publisher", "KuroLauncher Team");
+                key.SetValue("DisplayVersion", "0.6.0");
+                key.SetValue("Publisher", "zxckurayami");
                 key.SetValue("InstallLocation", installPath);
                 key.SetValue("DisplayIcon", exe);
                 key.SetValue("UninstallString", "\"" + uninstall + "\"");
                 key.SetValue("QuietUninstallString", "\"" + uninstall + "\"");
-                key.SetValue("EstimatedSize", 512000, RegistryValueKind.DWord);
+                long ownedSize = 0;
+                foreach (string name in new string[] { "KuroLauncher.exe", "MicrosoftEdgeWebview2Setup.exe", "KuroLauncher.exe.previous", "MicrosoftEdgeWebview2Setup.exe.previous", "Uninstall KuroLauncher.exe" })
+                {
+                    string file = Path.Combine(installPath, name);
+                    if (File.Exists(file)) ownedSize += new FileInfo(file).Length;
+                }
+                key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, Math.Ceiling(ownedSize / 1024.0)), RegistryValueKind.DWord);
                 key.Close();
             }
             catch { }

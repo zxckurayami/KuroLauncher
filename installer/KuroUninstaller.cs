@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -186,8 +187,13 @@ namespace KuroSetup
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuroLauncher");
-                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuroLauncher", "kuro");
+                // This checkbox removes preferences, not Minecraft worlds or packs.
+                foreach (string name in new string[] { "settings.json", "auth.json", "modrinth_cache.json", "update_state.json" })
+                {
+                    string file = Path.Combine(dir, name);
+                    if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) File.Delete(file);
+                }
             }
             catch { }
         }
@@ -197,39 +203,33 @@ namespace KuroSetup
             string self = Process.GetCurrentProcess().MainModule.FileName;
             if (!Directory.Exists(installPath)) return;
 
-            string[] files = Directory.GetFiles(installPath, "*", SearchOption.AllDirectories);
-            foreach (string file in files)
+            // Only files owned by the native installer; never recursively delete
+            // a chosen installation directory that may contain unrelated data.
+            foreach (string name in new string[] { "KuroLauncher.exe", "MicrosoftEdgeWebview2Setup.exe", "KuroLauncher.exe.previous", "MicrosoftEdgeWebview2Setup.exe.previous" })
             {
+                string file = Path.Combine(installPath, name);
                 try
                 {
-                    if (string.Equals(Path.GetFullPath(file), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!File.Exists(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
                     File.SetAttributes(file, FileAttributes.Normal);
                     File.Delete(file);
                 }
-                catch { }
-            }
-
-            string[] dirs = Directory.GetDirectories(installPath, "*", SearchOption.AllDirectories);
-            Array.Sort(dirs);
-            Array.Reverse(dirs);
-            foreach (string dir in dirs)
-            {
-                try { Directory.Delete(dir, false); }
-                catch { }
+                catch { MoveFileEx(file, null, 4); }
             }
 
             ScheduleSelfDelete();
         }
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool MoveFileEx(string source, string destination, int flags);
+
         private void ScheduleSelfDelete()
         {
             try
             {
-                string command = "/C ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"" + installPath + "\"";
-                ProcessStartInfo info = new ProcessStartInfo("cmd.exe", command);
-                info.CreateNoWindow = true;
-                info.WindowStyle = ProcessWindowStyle.Hidden;
-                Process.Start(info);
+                string self = Path.GetFullPath(Process.GetCurrentProcess().MainModule.FileName);
+                string expected = Path.GetFullPath(Path.Combine(installPath, "Uninstall KuroLauncher.exe"));
+                if (string.Equals(self, expected, StringComparison.OrdinalIgnoreCase)) MoveFileEx(self, null, 4);
             }
             catch { }
         }

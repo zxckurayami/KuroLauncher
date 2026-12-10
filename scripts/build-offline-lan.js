@@ -22,7 +22,7 @@ async function buildOfflineLan() {
     // Deterministic timestamps, so the bundled artifact can be reproduced.
     for (const entry of archive.getEntries()) entry.header.time = new Date(1980, 0, 1)
     const output = archive.toBuffer()
-    const directory = path.join(root, 'electron/offline-lan')
+    const directory = path.join(root, 'compatibility/offline-lan')
     await fs.mkdir(directory, { recursive: true })
     await fs.writeFile(path.join(directory, 'kuro-offline-lan-1.0.0.jar'), output)
     console.log(`Offline LAN module 1.0.0: ${output.length} bytes, SHA-256 ${crypto.createHash('sha256').update(output).digest('hex')}`)

@@ -1,117 +1,51 @@
 {
   "name": "kuro-launcher",
   "productName": "KuroLauncher",
-  "version": "0.5.1",
-  "description": "Modern Minecraft launcher with dark Japanese aesthetics.",
-  "main": "electron/main.js",
+  "version": "0.6.0",
+  "description": "Native Rust Minecraft launcher with Tauri 2 and React.",
+  "private": true,
+  "author": "zxckurayami",
   "scripts": {
-    "dev": "concurrently -k \"vite --port 4173 --strictPort\" \"wait-on tcp:4173 && node scripts/launch-electron.js\"",
-    "start": "node scripts/launch-electron.js",
-    "build": "npm run build:branding && npm run build:lan && tsc && vite build",
+    "dev": "tauri dev",
+    "dev:frontend": "vite --port 4173 --strictPort",
+    "start": "tauri dev",
+    "build": "npm run build:branding && tsc && vite build",
     "build:branding": "node scripts/build-branding.js",
+    "build:native": "tauri build --no-bundle",
     "package": "powershell -ExecutionPolicy Bypass -File installer/build-custom-installer.ps1",
-    "package:nsis": "electron-builder",
     "preview": "vite preview",
-    "test:runtime": "node --test scripts/test-runtime-utils.js scripts/test-loader-utils.js",
-    "test:ui-state": "node --test scripts/test-ui-state.js scripts/test-launch-log-utils.js",
-    "test:auth": "node --test scripts/test-auth-utils.js",
-    "test:skins": "node --test scripts/test-skin-management.js",
+    "test:native": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:desktop": "node scripts/test-tauri-desktop.cjs",
+    "test:lifecycle": "node scripts/test-launcher-lifecycle.cjs",
+    "test:ui-polish": "node scripts/test-ui-polish.cjs",
+    "test:motion": "node scripts/test-motion.cjs",
+    "test:motion-unit": "node --test src/useUiMotion.test.cjs",
+    "test:native-minecraft": "node scripts/test-native-minecraft.cjs",
+    "audit:native": "node scripts/audit-native-deps.cjs",
+    "test:ui-state": "node --test scripts/test-ui-state.js",
     "build:lan": "node scripts/build-offline-lan.js",
     "test:lan": "node --test scripts/test-offline-lan.js"
   },
   "dependencies": {
-    "@xmcl/forge-site-parser": "2.0.9",
-    "@xmcl/installer": "6.1.2",
-    "adm-zip": "^0.6.1",
-    "axios": "^1.20.0",
+    "@tauri-apps/api": "^2.0.0",
     "framer-motion": "^12.38.0",
-    "minecraft-launcher-core": "^3.0.0",
-    "node-fetch": "^3.3.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "skinview3d": "^3.4.2"
   },
-  "author": "KuroLauncher Team",
   "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "adm-zip": "^0.6.1",
     "autoprefixer": "^10.5.0",
-    "concurrently": "^8.2.2",
-    "electron": "^44.4.0",
-    "electron-builder": "^26.15.3",
     "postcss": "^8.5.9",
+    "playwright": "^1.58.0",
     "sharp": "^0.35.6",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.6.2",
-    "vite": "^8.3.0",
-    "wait-on": "^8.0.0"
-  },
-  "overrides": {
-    "@xmcl/installer": {
-      "@xmcl/file-transfer": "2.1.3",
-      "undici": "7.29.1"
-    },
-    "minecraft-launcher-core": {
-      "adm-zip": "^0.6.1",
-      "request": "npm:@cypress/request@^4.0.1",
-      "uuid": "^11.1.1"
-    }
-  },
-  "build": {
-    "appId": "com.kurolauncher.app",
-    "productName": "KuroLauncher",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**",
-      "electron/**",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "logo/KuroLauncher.ico",
-        "to": "KuroLauncher.ico"
-      }
-    ],
-    "win": {
-      "icon": "logo/KuroLauncher.ico",
-      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": false,
-      "allowElevation": true,
-      "installerIcon": "installerIcon.ico",
-      "uninstallerIcon": "uninstallerIcon.ico",
-      "installerHeader": "installerHeader.bmp",
-      "installerHeaderIcon": "installerHeaderIcon.ico",
-      "installerSidebar": "installerSidebar.bmp",
-      "uninstallerSidebar": "uninstallerSidebar.bmp",
-      "include": "installer.nsh",
-      "artifactName": "KuroLauncher-Setup-${version}-${arch}.${ext}",
-      "uninstallDisplayName": "KuroLauncher ${version}",
-      "createDesktopShortcut": false,
-      "createStartMenuShortcut": true,
-      "menuCategory": "KuroLauncher",
-      "runAfterFinish": true,
-      "shortcutName": "KuroLauncher"
-    },
-    "electronDist": "node_modules/electron/dist",
-    "asar": true,
-    "npmRebuild": false,
-    "nodeGypRebuild": false
-  },
-  "buildUnpack": "**/*.js",
-  "publish": null
+    "vite": "^8.3.0"
+  }
 }

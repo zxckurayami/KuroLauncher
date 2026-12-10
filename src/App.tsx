@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { useLauncherActivity } from './useLauncherActivity'
 import type { LauncherProgress } from './launcher-activity'
+import { useLauncherUpdates, UpdateSettings, hasUpdateNotification } from './LauncherUpdates'
+import type { LauncherUpdates } from './LauncherUpdates'
+import { useUiMotion } from './useUiMotion'
+import { motionEase, motionTiming } from './motion'
+import { useNotificationMotion, NotificationPanelMotion, NotificationUpdateMotion } from './NotificationMotion'
+import { MotionSurface } from './MotionSurface'
 const logoIcon = new URL('../logo/KuroLauncher.png', import.meta.url).href
 const heroReleaseArtwork = new URL('./assets/hero-release.png', import.meta.url).href
 const heroWorkshopArtwork = new URL('./assets/hero-workshop.png', import.meta.url).href
@@ -13,7 +19,7 @@ const nevercraftAuthorCardArtwork = new URL('./assets/nevercraft-author-card.png
 const newsUpdateArtwork = new URL('./assets/news-update.png', import.meta.url).href
 const newsReleaseArtwork = new URL('./assets/news-release.png', import.meta.url).href
 const newsBoostArtwork = new URL('./assets/news-boost.png', import.meta.url).href
-const APP_VERSION = '0.5.1'
+const APP_VERSION = '0.6.0'
 
 type LauncherLanguage = 'ru' | 'en'
 type LauncherFontStyle = 'classic' | 'minecraft'
@@ -860,7 +866,14 @@ const uiTranslations: Record<string, string> = {
   'Сохранить профиль': 'Save profile',
   'Выйти к созданию': 'Back to creation',
   'Авто (рекомендуется)': 'Auto (recommended)',
-  'KuroLauncher 0.5.1 вышел': 'KuroLauncher 0.5.1 is out',
+  'KuroLauncher 0.6.0 — Rust и Tauri': 'KuroLauncher 0.6.0 — Rust and Tauri',
+  '8 декабря 2026 г.': 'December 8, 2026',
+  'Rust и Tauri 2 вместо Electron: установка Minecraft, Java, загрузчиков и запуск игры работают без Node.js. После запуска Minecraft окно лаунчера скрывается и возвращается при выходе или вылете.': 'Rust and Tauri 2 replace Electron: Minecraft, Java, modloader installation, and game launches run without Node.js. The launcher window hides when Minecraft starts and returns after exit or a crash.',
+  'Ваши профили остаются с вами': 'Your profiles stay with you',
+  'Обновления из GitHub': 'Updates from GitHub',
+  'Лаунчер проверяет новые релизы автоматически. Проверить обновления можно в настройках, а скачать и установить — из уведомления.': 'The launcher checks for new releases automatically. Check for updates in Settings, then download and install from the notification.',
+  'Новый установщик 0.6.0': 'New 0.6.0 installer',
+  'Установщик получил единый список шагов, ровные страницы и оформление в цветах лаунчера. При обновлении профили и настройки сохраняются.': 'Setup now has a consistent step list, aligned pages, and launcher-themed surfaces. Updates retain your profiles and settings.',
   '4 декабря 2026 г.': 'December 4, 2026',
   'Поиск Modrinth...': 'Searching Modrinth...',
   'Обновление': 'Update',
@@ -1341,6 +1354,8 @@ function CustomSelect({ options, value, onChange, placeholder, disabled = false 
         onClick={() => !disabled && setOpen((s) => !s)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        onKeyDown={event => { if (event.key === 'Escape') setOpen(false) }}
+        title={selected ? selected.label : placeholder}
         disabled={disabled}
       >
         <span className="trigger-label">{selected ? selected.label : placeholder}</span>
@@ -1349,12 +1364,13 @@ function CustomSelect({ options, value, onChange, placeholder, disabled = false 
         </svg>
       </button>
 
-      {open && (
-        <div className="custom-options" role="listbox">
+      <AnimatePresence initial={false}>{open && (
+        <MotionSurface className="custom-options" role="listbox" key="options" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }}>
           {options.map((opt: any) => (
             <div
               key={opt.value}
               role="option"
+              aria-selected={opt.value === value}
               tabIndex={0}
               className={`custom-option ${opt.value === value ? 'selected' : ''}`}
               onMouseDown={(e) => {
@@ -1373,8 +1389,8 @@ function CustomSelect({ options, value, onChange, placeholder, disabled = false 
               {opt.label}
             </div>
           ))}
-        </div>
-      )}
+        </MotionSurface>
+      )}</AnimatePresence>
     </div>
   )
 }
@@ -1424,8 +1440,8 @@ function AuthorVersionDropdown({
         </svg>
       </button>
 
-      {open && (
-        <div className="author-version-menu" role="listbox" aria-label="Версии NeverCraft">
+      <AnimatePresence initial={false}>{open && (
+        <MotionSurface className="author-version-menu" role="listbox" aria-label="Версии NeverCraft" key="versions" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }}>
           {pack.versions.map((version) => {
             const selected = version.fileId === selectedVersion.fileId
             const active = projectProfile && getProfileModpackKey(projectProfile) === getAuthorModpackKey(pack, version)
@@ -1462,8 +1478,8 @@ function AuthorVersionDropdown({
               </button>
             )
           })}
-        </div>
-      )}
+        </MotionSurface>
+      )}</AnimatePresence>
     </div>
   )
 }
@@ -1664,10 +1680,10 @@ function ProfileForm({ onSave, settings, installed, availableLoaderVersions, loa
   )
 }
 
-function Notifications({ language, onError }: { language: LauncherLanguage; onError: (message: string) => void }) {
-  const reduceMotion = useReducedMotion()
-  const ease = [0.22, 1, 0.36, 1] as const
-  const transition = { duration: reduceMotion ? 0 : 0.22, ease }
+function Notifications({ language, onError, updates }: { language: LauncherLanguage; onError: (message: string) => void; updates: LauncherUpdates }) {
+  const noticeMotion = useNotificationMotion()
+  const reduceMotion = noticeMotion.reduced
+  const transition = noticeMotion.position
   const [open, setOpen] = useState(false)
   const [logs, setLogs] = useState<Awaited<ReturnType<Window['launcher']['getRecentLogs']>>>({ entries: [], hasLog: false, updatedAt: null })
   const [loadError, setLoadError] = useState(false)
@@ -1679,6 +1695,8 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
   const clearing = useRef(false)
   const logGeneration = useRef(0)
   const t = (value: string) => translateUiText(value, language)
+  const updateVisible = hasUpdateNotification(updates.state)
+  const latestNotice = Math.max(logs.updatedAt || 0, updateVisible ? updates.state.checkedAt || 0 : 0)
 
   useEffect(() => {
     let alive = true
@@ -1693,7 +1711,7 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
         if (!alive || generation !== logGeneration.current) return
         setLogs(next)
         setLoadError(false)
-        if (open) setViewedAt(next.updatedAt || 0)
+        if (open) setViewedAt(previous => Math.max(previous, next.updatedAt || 0))
       } catch { if (alive && generation === logGeneration.current) setLoadError(true) }
       finally { pending = false }
     }
@@ -1713,6 +1731,10 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
       window.launcher.removeInstallProgress(scheduleRefresh)
     }
   }, [open])
+
+  useEffect(() => {
+    if (open) setViewedAt(previous => Math.max(previous, latestNotice))
+  }, [open, latestNotice])
 
   useEffect(() => {
     const panel = container.current?.querySelector<HTMLElement>('.notifications-panel')
@@ -1738,8 +1760,16 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
     }
   }, [open])
 
+  const retainActionFocus = () => {
+    const active = document.activeElement
+    if (active?.matches('.notifications-footer button') && container.current?.contains(active)) {
+      container.current.querySelector<HTMLButtonElement>('.notifications-close')?.focus({ preventScroll: true })
+    }
+  }
+
   const openLatestLog = async () => {
     if (openingLog || clearing.current) return
+    retainActionFocus()
     setOpeningLog(true)
     try {
       const result = await window.launcher.openLatestLog()
@@ -1750,6 +1780,7 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
 
   const clearLogs = async () => {
     if (clearing.current || openingLog) return
+    retainActionFocus()
     clearing.current = true
     logGeneration.current++
     setClearingLogs(true)
@@ -1757,12 +1788,11 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
       const result = await window.launcher.clearLogs()
       if (result.ok) {
         setLogs({ entries: [], hasLog: false, updatedAt: null })
-        setViewedAt(0)
         setLoadError(false)
       } else onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.')
       const next = await window.launcher.getRecentLogs()
       setLogs(next)
-      setViewedAt(next.updatedAt || 0)
+      setViewedAt(previous => Math.max(previous, next.updatedAt || 0))
     } catch { onError('Не удалось удалить все логи. Закройте Minecraft и повторите попытку.') }
     finally { clearing.current = false; setClearingLogs(false) }
   }
@@ -1770,41 +1800,33 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
   return (
     <div className="notifications" ref={container}>
       <motion.button ref={trigger} type="button" className={`icon-button notifications-trigger ${open ? 'active' : ''}`}
-        whileHover={reduceMotion ? undefined : { scale: 1.035 }} whileTap={reduceMotion ? undefined : { scale: 0.96 }} transition={transition}
+        whileTap={reduceMotion ? undefined : { scale: 0.97 }} transition={noticeMotion.feedback}
         aria-label={t('Уведомления')} title={t('Уведомления')} aria-expanded={open} aria-haspopup="dialog" aria-controls="notifications-panel"
-        onClick={() => { setViewedAt(logs.updatedAt || 0); setOpen(value => !value) }}>
+        onClick={() => { setViewedAt(latestNotice); setOpen(value => !value) }}>
         <Icon name="bell" />
         <AnimatePresence initial={false}>
-          {logs.entries.length > 0 && (logs.updatedAt || 0) > viewedAt && <motion.span key="unread" className="notifications-dot" aria-hidden
-            initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={transition} />}
+          {(logs.entries.length > 0 || updateVisible) && latestNotice > viewedAt && <motion.span key="unread" className="notifications-dot" aria-hidden
+            {...noticeMotion.dot} />}
         </AnimatePresence>
       </motion.button>
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {open && (
-        <motion.section key="notifications-panel" id="notifications-panel" className="notifications-panel" role="dialog" aria-label={t('Уведомления')}
-          layout="size" initial={reduceMotion ? false : { y: -8, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }}
-          animate={{ y: 0, scale: 1, clipPath: 'inset(0 0 0% 0 round 14px)' }}
-          exit={reduceMotion ? {} : { y: -6, scale: 0.985, clipPath: 'inset(0 0 100% 0 round 14px)' }}
-          transition={{ ...transition, layout: transition }} style={{ transformOrigin: 'top right' }}>
+        <NotificationPanelMotion key="notifications-panel" id="notifications-panel" className="notifications-panel" role="dialog" aria-label={t('Уведомления')}>
           <motion.div layout="position" transition={transition} className="notifications-heading">
             <div className="notifications-title"><span className="notifications-heading-icon"><Icon name="bell" /></span>
-              <div><strong>{t('Уведомления')}</strong><span>{t('Последние ошибки')}</span></div>
+              <div><strong>{t('Уведомления')}</strong><span>{language === 'en' ? 'Updates and recent errors' : 'Обновления и последние ошибки'}</span></div>
             </div>
             <button type="button" className="icon-button notifications-close" aria-label={t('Закрыть уведомления')} onClick={() => { setOpen(false); trigger.current?.focus() }}>×</button>
           </motion.div>
-          <motion.div layout="size" transition={transition} className="notifications-body">
+          <div className="notifications-body">
+            <motion.ol layoutScroll className={`notification-log-list ${!logs.entries.length && !updateVisible ? 'is-empty' : ''}`}>
             <AnimatePresence initial={false} mode="popLayout">
-          {loadError ? <motion.p key="load-error" layout="position" className="notifications-empty"
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>{t('Не удалось загрузить логи')}</motion.p>
-            : logs.entries.length === 0 ? <motion.div key="empty" layout="position" className="notifications-empty-state"
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
-              <span className="notifications-empty-icon"><Icon name="bell" /></span><p>{t('Уведомлений пока нет')}</p></motion.div>
-            : <motion.ol key="records" layout="position" layoutScroll className="notification-log-list"
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={transition}>
-              <AnimatePresence initial={false} mode="popLayout">{logs.entries.map(entry => (
-              <motion.li key={entry.id} layout="position" className={`notification-log tone-${entry.tone}`}
-                initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ ...transition, layout: transition }}>
+              {updateVisible && <NotificationUpdateMotion key={`update-${updates.state.version}`} updates={updates} language={language} />}
+          {loadError ? <motion.li key="load-error" {...noticeMotion.row} className="notifications-empty">{t('Не удалось загрузить логи')}</motion.li>
+            : logs.entries.length === 0 ? (!updateVisible && <motion.li key="empty" {...noticeMotion.row} className="notifications-empty-state">
+              <span className="notifications-empty-icon"><Icon name="bell" /></span><p>{t('Уведомлений пока нет')}</p></motion.li>)
+            : logs.entries.map(entry => (
+              <motion.li key={entry.id} {...noticeMotion.row} className={`notification-log tone-${entry.tone}`}>
                 <div className="notification-log-header"><span className="notification-error-icon"><Icon name="alert" /></span>
                   <strong>{t('Minecraft завершился с ошибкой')}</strong>
                 </div>
@@ -1814,13 +1836,13 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
                 </div>
                 <p className="notification-log-message" data-no-translate>{entry.message}</p>
               </motion.li>
-            ))}</AnimatePresence></motion.ol>}
+            ))}
             </AnimatePresence>
-          </motion.div>
+            </motion.ol>
+          </div>
           <motion.div layout="position" transition={transition} className="notifications-footer">
             <AnimatePresence initial={false} mode="popLayout">
-            {logs.hasLog && <motion.button key="open-log" layout="position" type="button" className="outline-button" onClick={openLatestLog} disabled={openingLog || clearingLogs}
-              initial={reduceMotion ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={transition}>
+            {logs.hasLog && <motion.button key="open-log" {...noticeMotion.action} type="button" className="outline-button" onClick={openLatestLog} disabled={openingLog || clearingLogs}>
               <Icon name="folder" /><span>{t(openingLog ? 'Открытие...' : 'Открыть последний лог')}</span>
             </motion.button>}
             </AnimatePresence>
@@ -1828,7 +1850,7 @@ function Notifications({ language, onError }: { language: LauncherLanguage; onEr
               <Icon name="trash" /><span>{t(clearingLogs ? 'Удаление...' : 'Удалить логи')}</span>
             </motion.button>
           </motion.div>
-        </motion.section>
+        </NotificationPanelMotion>
       )}
       </AnimatePresence>
     </div>
@@ -1906,33 +1928,46 @@ function normalizeSettings(settings?: Partial<Settings> | null): Settings {
 
 const newsItems = [
   {
-    title: 'KuroLauncher 0.5.1 вышел',
+    title: 'KuroLauncher 0.6.0 — Rust и Tauri',
     tag: 'Обновление',
-    date: '2026-12-04',
+    date: '2026-12-08',
     icon: 'spark' as IconName,
     image: newsUpdateArtwork,
-    body: 'Новый логотип в стиле iOS, единые чёткие иконки в Windows и лаунчере, обновлённый установщик и английский README.'
+    body: 'Rust и Tauri 2 вместо Electron: установка Minecraft, Java, загрузчиков и запуск игры работают без Node.js. После запуска Minecraft окно лаунчера скрывается и возвращается при выходе или вылете.'
   },
   {
-    title: 'Уведомления о вылетах',
-    tag: 'Обновление',
-    date: '2026-12-04',
-    icon: 'bell' as IconName,
-    image: newsReleaseArtwork,
-    body: 'Один вылет — одна запись. Плавные анимации, непрозрачное окно в цветах темы, открытие последнего лога и полная очистка истории.'
-  },
-  {
-    title: 'Скины и профили под контролем',
+    title: 'Обновления из GitHub',
     tag: 'Интерфейс',
-    date: '2026-12-04',
+    date: '2026-12-08',
     icon: 'refresh' as IconName,
     image: newsBoostArtwork,
-    body: 'Удаление скина убирает CustomSkinLoader без повторной установки. Исправлены ник и UUID локального аккаунта, выровнены настройки и добавлено открытие папки профиля.'
+    body: 'Лаунчер проверяет новые релизы автоматически. Проверить обновления можно в настройках, а скачать и установить — из уведомления.'
+  },
+  {
+    title: 'Новый установщик 0.6.0',
+    tag: 'Интерфейс',
+    date: '2026-12-08',
+    icon: 'refresh' as IconName,
+    image: newsReleaseArtwork,
+    body: 'Установщик получил единый список шагов, ровные страницы и оформление в цветах лаунчера. При обновлении профили и настройки сохраняются.'
   }
 ]
 
 function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('Dashboard')
+  const launcherUpdates = useLauncherUpdates()
+  const [activeTab, commitActiveTab] = useState<Tab>('Dashboard')
+  const { run: runUiTransition } = useUiMotion()
+  const reducedMotion = Boolean(useReducedMotion())
+  const requestedTabRef = useRef<Tab>('Dashboard')
+  const setActiveTab = useCallback((tab: Tab) => {
+    if (requestedTabRef.current === tab) return
+    requestedTabRef.current = tab
+    runUiTransition('page', () => {
+      commitActiveTab(tab)
+      const content = document.querySelector('.workspace-shell .content')
+      if (content) content.scrollTop = 0
+    })
+  }, [runUiTransition])
   const [isMaximized, setIsMaximized] = useState(false)
   const [versions, setVersions] = useState<VersionItem[]>([])
   const [installed, setInstalled] = useState<InstalledVersion[]>([])
@@ -1947,6 +1982,7 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [activeHeroIndex, setActiveHeroIndex] = useState(0)
   const [heroAutoplayResetKey, setHeroAutoplayResetKey] = useState(0)
+  const [heroPaused, setHeroPaused] = useState(false)
   const [installingVersion, setInstallingVersion] = useState<string | null>(null)
   const [selectedProfile, setSelectedProfile] = useState<string | null>(null)
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null)
@@ -2007,7 +2043,25 @@ function App() {
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; onConfirm: () => void; onCancel?: () => void } | null>(null)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const appRootRef = useRef<HTMLDivElement | null>(null)
-  const themeReadyRef = useRef(false)
+  const languageRef = useRef<LauncherLanguage>('ru')
+  const translationObserverRef = useRef<MutationObserver | null>(null)
+  const appearancePatchRef = useRef<Partial<Settings>>({})
+  const appearanceRequestRef = useRef(0)
+  const updateAppearance = useCallback((patch: Partial<Pick<Settings, 'theme' | 'accent' | 'fontStyle' | 'language'>>) => {
+    appearancePatchRef.current = { ...appearancePatchRef.current, ...patch }
+    const request = ++appearanceRequestRef.current
+    const commit = () => {
+      if (request !== appearanceRequestRef.current) return
+      runUiTransition('appearance', () => {
+        const latest = appearancePatchRef.current
+        appearancePatchRef.current = {}
+        setSettings(current => ({ ...current, ...latest }))
+      })
+    }
+    if (appearancePatchRef.current.fontStyle === 'minecraft' && !document.fonts.check('14px "Kuro Minecraft"')) {
+      void document.fonts.load('14px "Kuro Minecraft"').then(commit, commit)
+    } else commit()
+  }, [runUiTransition])
   const modrinthBrowserRef = useRef<HTMLDivElement | null>(null)
   const modrinthSearchInputRef = useRef<HTMLInputElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
@@ -3215,6 +3269,7 @@ function App() {
         <button
           type="button"
           className="addon-category-header"
+          aria-expanded={isOpen}
           onClick={() => {
             setOpenAddonCategories((prev) => ({
               ...prev,
@@ -3234,7 +3289,7 @@ function App() {
             {addons.map((addon) => (
               <div key={addon.id} className="installed-item addon-row">
                 <div className="addon-row-main">
-                  <span>{addon.name}</span>
+                  <span className="addon-filename" title={addon.name}>{addon.name}</span>
                   <span>{formatAddonType(addon.type)} • {addon.enabled ? 'Включен' : 'Отключен'}</span>
                 </div>
                 <div className="addon-row-actions">
@@ -3534,64 +3589,52 @@ function App() {
   const themeClass = settings.theme === 'light' ? 'theme-light' : 'theme-dark'
   const accentColor = normalizeAccent(settings.accent)
   
-  useEffect(() => {
-    let transitionTimer = 0
-
-    try {
-      const { body } = document
-      const shouldAnimateTheme = themeReadyRef.current
-
-      if (shouldAnimateTheme) {
-        body.classList.add('theme-soft-switch')
-      }
-
-      body.classList.remove('theme-light', 'theme-dark')
-      body.classList.add(themeClass)
-      body.setAttribute('data-accent', accentColor)
-      body.setAttribute('data-font', launcherFontStyle)
-      document.documentElement.lang = launcherLanguage
-      themeReadyRef.current = true
-
-      if (shouldAnimateTheme) {
-        transitionTimer = window.setTimeout(() => {
-          body.classList.remove('theme-soft-switch')
-        }, 1040)
-      }
-    } catch (e) {}
-
-    return () => {
-      if (transitionTimer) window.clearTimeout(transitionTimer)
-      try {
-        document.body.classList.remove('theme-soft-switch')
-        document.body.classList.remove(themeClass)
-        document.body.removeAttribute('data-font')
-      } catch (e) {}
+  const translateCurrentUi = useCallback(() => {
+    const root = appRootRef.current
+    if (!root) return
+    const observer = translationObserverRef.current
+    observer?.disconnect()
+    try { translateLauncherDom(root, languageRef.current) }
+    finally {
+      observer?.observe(root, {
+        childList: true, subtree: true, characterData: true,
+        attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label']
+      })
     }
-  }, [themeClass, accentColor, launcherFontStyle, launcherLanguage])
+  }, [])
+
+  useLayoutEffect(() => {
+    document.body.classList.toggle('theme-light', themeClass === 'theme-light')
+    document.body.classList.toggle('theme-dark', themeClass === 'theme-dark')
+    document.body.dataset.accent = accentColor
+    document.body.dataset.font = launcherFontStyle
+    document.documentElement.lang = launcherLanguage
+    languageRef.current = launcherLanguage
+    translateCurrentUi()
+  }, [themeClass, accentColor, launcherFontStyle, launcherLanguage, activeTab, translateCurrentUi])
+
+  useEffect(() => {
+    // Warm the small local font before the first font-change snapshot.
+    void document.fonts.load('14px "Kuro Minecraft"').catch(() => {})
+  }, [])
 
   useEffect(() => {
     const root = appRootRef.current
     if (!root) return
-
-    let frame = window.requestAnimationFrame(() => translateLauncherDom(root, launcherLanguage))
+    let frame = 0
     const observer = new MutationObserver(() => {
       window.cancelAnimationFrame(frame)
-      frame = window.requestAnimationFrame(() => translateLauncherDom(root, launcherLanguage))
+      frame = window.requestAnimationFrame(translateCurrentUi)
     })
-
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-      attributes: true,
-      attributeFilter: ['placeholder', 'title', 'aria-label']
-    })
+    translationObserverRef.current = observer
+    translateCurrentUi()
 
     return () => {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
+      translationObserverRef.current = null
     }
-  }, [launcherLanguage, activeTab, status, progressInfo, confirmDialog])
+  }, [translateCurrentUi])
 
   useEffect(() => {
     try {
@@ -3606,12 +3649,12 @@ function App() {
   }, [activeHeroIndex, heroSlides.length])
 
   useEffect(() => {
-    if (activeTab !== 'Dashboard' || heroSlides.length < 2) return
+    if (activeTab !== 'Dashboard' || heroSlides.length < 2 || heroPaused || reducedMotion) return
     const timer = window.setTimeout(() => {
       setActiveHeroIndex((index) => (index + 1) % heroSlides.length)
     }, 6500)
     return () => window.clearTimeout(timer)
-  }, [activeTab, activeHeroIndex, heroAutoplayResetKey, heroSlides.length])
+  }, [activeTab, activeHeroIndex, heroAutoplayResetKey, heroSlides.length, heroPaused, reducedMotion])
 
   return (
     <div className="app-shell" ref={appRootRef}>
@@ -3680,6 +3723,7 @@ function App() {
               className={`nav-button ${activeTab === tab.id ? 'active' : ''}`}
               onClick={() => setActiveTab(tab.id)}
               aria-label={tab.label}
+              title={tab.label}
             >
               <Icon name={tab.icon} />
               <span>{tab.label}</span>
@@ -3754,7 +3798,7 @@ function App() {
               placeholder="Поиск версии..."
             />
           </label>
-          <Notifications language={launcherLanguage} onError={showAlert} />
+          <Notifications language={launcherLanguage} onError={showAlert} updates={launcherUpdates} />
         </div>
 
       {progressInfo && (isBusy || statusTone === 'error') && (
@@ -3769,7 +3813,7 @@ function App() {
         </div>
       )}
 
-      <main className={`content ${activeTab === 'Settings' ? 'settings-content' : ''}`}>
+      <main data-page={activeTab} className={`content ${activeTab === 'Settings' ? 'settings-content' : ''}`}>
         {activeTab === 'Skins' && (
           <section className="skins-grid">
             <div className="panel large skins-panel">
@@ -3904,21 +3948,23 @@ function App() {
         {activeTab === 'Dashboard' && (
           <section className="dashboard-grid dashboard-modern">
             <div className="dashboard-main-column">
-              <motion.section
+              <section
                 className="hero-card hero-carousel-card"
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45 }}
+                data-paused={heroPaused || reducedMotion}
+                onMouseEnter={() => setHeroPaused(true)}
+                onMouseLeave={() => setHeroPaused(false)}
+                onFocusCapture={() => setHeroPaused(true)}
+                onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setHeroPaused(false) }}
               >
                 <AnimatePresence initial={false}>
                   <motion.div
                     key={`${activeHeroSlide.id}-background`}
                     className="hero-slide-bg"
                     style={{ '--hero-image': `url(${activeHeroSlide.image})` } as any}
-                    initial={{ opacity: 0, scale: 1.045, x: 18 }}
-                    animate={{ opacity: 1, scale: 1, x: 0 }}
-                    exit={{ opacity: 0, scale: 1.025, x: -16 }}
-                    transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reducedMotion ? 0 : motionTiming.appearance, ease: motionEase }}
                     aria-hidden="true"
                   />
                 </AnimatePresence>
@@ -3950,10 +3996,10 @@ function App() {
                     <motion.div
                       key={activeHeroSlide.id}
                       className="hero-copy"
-                      initial={{ opacity: 0, x: 24, filter: 'blur(8px)' }}
-                      animate={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
-                      exit={{ opacity: 0, x: -18, filter: 'blur(8px)' }}
-                      transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
+                      initial={{ opacity: 0, y: reducedMotion ? 0 : 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: reducedMotion ? 0 : -4, transition: { duration: reducedMotion ? 0 : motionTiming.exit } }}
+                      transition={{ duration: reducedMotion ? 0 : motionTiming.enter, ease: motionEase }}
                     >
                       {renderHeroContent(activeHeroSlide)}
                     </motion.div>
@@ -3979,7 +4025,7 @@ function App() {
                     />
                   ))}
                 </div>
-              </motion.section>
+              </section>
 
               <div className="section-heading">
                 <div>
@@ -3993,13 +4039,10 @@ function App() {
 
               <div className="news-grid">
                 {dashboardNewsItems.map((item, index) => (
-                  <motion.article
+                  <article
                     key={item.title}
                     className={`news-card rich-news-card news-card-${index + 1}`}
                     style={{ '--news-image': `url(${item.image})` } as any}
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.45, delay: index * 0.08 }}
                   >
                     <div className="news-media">
                       <Icon name={item.icon} />
@@ -4010,7 +4053,7 @@ function App() {
                       <p>{item.body}</p>
                       <span>{formatModrinthDate(item.date, launcherLanguage, 'long')}</span>
                     </div>
-                  </motion.article>
+                  </article>
                 ))}
               </div>
 
@@ -4099,7 +4142,7 @@ function App() {
                       <span className="stat-value">{installed.length}</span>
                     </div>
                     <div className="stat-bar">
-                      <motion.div className="stat-bar-fill" initial={{ width: 0 }} animate={{ width: `${Math.min(100, installed.length * 10)}%` }} transition={{ duration: 1, delay: 0.2 }} />
+                      <motion.div className="stat-bar-fill" initial={false} style={{ width: '100%', transformOrigin: 'left' }} animate={{ scaleX: Math.min(1, installed.length / 10) }} />
                     </div>
                   </div>
                   <div className="stat-card">
@@ -4108,7 +4151,7 @@ function App() {
                       <span className="stat-value">{profiles.length}</span>
                     </div>
                     <div className="stat-bar">
-                      <motion.div className="stat-bar-fill" initial={{ width: 0 }} animate={{ width: `${Math.min(100, profiles.length * 20)}%` }} transition={{ duration: 1, delay: 0.4 }} />
+                      <motion.div className="stat-bar-fill" initial={false} style={{ width: '100%', transformOrigin: 'left' }} animate={{ scaleX: Math.min(1, profiles.length / 5) }} />
                     </div>
                   </div>
                   <div className="stat-card">
@@ -4117,7 +4160,7 @@ function App() {
                       <span className="stat-value">{ramLabel}</span>
                     </div>
                     <div className="stat-bar">
-                      <motion.div className="stat-bar-fill" initial={{ width: 0 }} animate={{ width: ramBarWidth }} transition={{ duration: 1, delay: 0.6 }} />
+                      <motion.div className="stat-bar-fill" initial={false} style={{ width: '100%', transformOrigin: 'left' }} animate={{ scaleX: parseFloat(ramBarWidth) / 100 }} />
                     </div>
                   </div>
                 </div>
@@ -4992,7 +5035,7 @@ function App() {
             </div>
 
             {modrinthBrowserView === 'search' && (
-            <div className="panel panel small">
+            <div className="panel small installed-addons-panel">
               <div className="panel-title">Установленные дополнения</div>
               <div className="installed-list">
                 {modrinthInstalledAddons.length === 0 && Object.keys(organizedAddons.modpacks).length === 0 && (
@@ -5001,21 +5044,23 @@ function App() {
 
                 {organizedAddons.standaloneTotal > 0 && (
                   <div className="modpack-section">
-                    <div
-                      className="modpack-header"
-                      onClick={() => {
-                        setStandaloneExpanded(!standaloneExpanded)
-                        if (!standaloneExpanded) setExpandedModpacks(new Set())
-                      }}
-                      style={{ cursor: 'pointer' }}
-                    >
-                      <div className="modpack-title">
+                    <div className="modpack-header standalone-header">
+                      <button
+                        type="button"
+                        className="modpack-toggle modpack-title"
+                        aria-expanded={standaloneExpanded}
+                        onClick={() => {
+                          setStandaloneExpanded(!standaloneExpanded)
+                          if (!standaloneExpanded) setExpandedModpacks(new Set())
+                        }}
+                      >
                         <svg
                           width="16"
                           height="16"
                           viewBox="0 0 24 24"
                           fill="none"
                           xmlns="http://www.w3.org/2000/svg"
+                          aria-hidden="true"
                           style={{
                             marginRight: 8,
                             transform: standaloneExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
@@ -5024,36 +5069,31 @@ function App() {
                         >
                           <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginRight: 8 }}>
-                          <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2Z" stroke="currentColor" strokeWidth="1.6"/>
-                          <path d="m8 5 4-3 4 3" stroke="currentColor" strokeWidth="1.6"/>
-                        </svg>
-                        Отдельные дополнения
-                        <span className="modpack-subtitle">
-                          {organizedAddons.standaloneTotal} дополнений
+                        <Icon name="folder" />
+                        <span className="modpack-title-stack">
+                          <span>Отдельные дополнения</span>
+                          <span className="modpack-subtitle">{organizedAddons.standaloneTotal} дополнений</span>
                         </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      </button>
                         <button
-                          className="outline-button delete-button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            deleteAllStandalone()
-                          }}
-                          style={{ fontSize: 12, padding: '4px 8px' }}
+                          type="button"
+                          className="outline-button delete-button standalone-delete-all"
+                          onClick={deleteAllStandalone}
+                          disabled={isBusy}
                         >
+                          <Icon name="trash" />
                           Удалить все
                         </button>
-                      </div>
                     </div>
 
+                    <AnimatePresence initial={false}>
                     {standaloneExpanded && (
                       <motion.div
                         className="modpack-content"
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
+                        transition={{ duration: reducedMotion ? 0 : motionTiming.layout, ease: motionEase }}
                       >
                         <div className="addon-category-grid">
                           {renderAddonCategory('standalone', 'mods', organizedAddons.standalone.mods, getDefaultAddonCategory(organizedAddons.standalone))}
@@ -5062,6 +5102,7 @@ function App() {
                         </div>
                       </motion.div>
                     )}
+                    </AnimatePresence>
                   </div>
                 )}
 
@@ -5076,14 +5117,15 @@ function App() {
 
                   return (
                     <div key={pack.key} className="modpack-section">
-                      <div className="modpack-header" onClick={() => toggleModpackExpansion(pack.key)} style={{ cursor: 'pointer' }}>
-                        <div className="modpack-title">
+                      <div className="modpack-header">
+                        <button type="button" className="modpack-toggle modpack-title" onClick={() => toggleModpackExpansion(pack.key)} aria-expanded={isExpanded}>
                           <svg
                             width="16"
                             height="16"
                             viewBox="0 0 24 24"
                             fill="none"
                             xmlns="http://www.w3.org/2000/svg"
+                            aria-hidden="true"
                             style={{
                               marginRight: 8,
                               transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
@@ -5092,7 +5134,7 @@ function App() {
                           >
                             <path d="M9 18l6-6-6-6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
                           </svg>
-                          <div className="modpack-title-stack">
+                          <span className="modpack-title-stack">
                             <span>{pack.title}</span>
                             <span className="modpack-subtitle">
                               {pack.gameVersion || 'Версия не указана'} • {formatLoaderName(pack.loader, pack.loaderVersion)} • {pack.total} дополнений
@@ -5102,31 +5144,28 @@ function App() {
                               <span>Рес. {categoryCounts.resourcepacks}</span>
                               <span>Шейд. {categoryCounts.shaderpacks}</span>
                             </span>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          </span>
+                        </button>
                           <button
-                            className="outline-button delete-button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              deleteModpack(pack.key, pack.title)
-                            }}
-                            style={{ fontSize: 12, padding: '4px 8px' }}
+                            type="button"
+                            className="outline-button delete-button modpack-delete-icon"
+                            onClick={() => deleteModpack(pack.key, pack.title)}
+                            disabled={isBusy}
                             aria-label={`Удалить модпак ${pack.title}`}
                             title="Удалить модпак"
                           >
-                            ×
+                            <Icon name="trash" />
                           </button>
-                        </div>
                       </div>
 
+                      <AnimatePresence initial={false}>
                       {isExpanded && (
                         <motion.div
                           className="modpack-content"
                           initial={{ height: 0, opacity: 0 }}
                           animate={{ height: 'auto', opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2 }}
+                          transition={{ duration: reducedMotion ? 0 : motionTiming.layout, ease: motionEase }}
                         >
                           <div className="addon-category-grid">
                             {renderAddonCategory(pack.key, 'mods', pack.categories.mods, defaultCategory)}
@@ -5135,6 +5174,7 @@ function App() {
                           </div>
                         </motion.div>
                       )}
+                      </AnimatePresence>
                     </div>
                   )
                 })}
@@ -5145,11 +5185,8 @@ function App() {
         )}
 
         {activeTab === 'Author' && (
-          <motion.section
+          <section
             className="author-grid"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="author-hero">
               <img src={authorModpacks[0]?.heroImage || heroWorkshopArtwork} alt="" className="author-hero-image" />
@@ -5180,12 +5217,9 @@ function App() {
                 const installed = Boolean(selectedInstalledProfile)
 
                 return (
-                  <motion.article
+                  <article
                     key={pack.id}
                     className="author-pack-card"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.45, delay: idx * 0.08 }}
                   >
                     <div className="author-pack-art">
                       <img src={pack.image} alt="" />
@@ -5257,28 +5291,26 @@ function App() {
                         </button>
                       </div>
                     </div>
-                  </motion.article>
+                  </article>
                 )
               })}
             </div>
 
-            <motion.div
+            <div
               className="author-roadmap-note"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, delay: 0.12 }}
             >
               <div>
                 <span className="author-roadmap-kicker">Скоро в разделе</span>
                 <strong>Новые релизы и коллабы</strong>
               </div>
               <p>Раздел будет пополняться авторскими сборками, совместными проектами и гостевыми релизами. Следите за обновлениями: новые проекты появятся здесь, когда будут готовы к запуску из KuroLauncher.</p>
-            </motion.div>
-          </motion.section>
+            </div>
+          </section>
         )}
 
         {activeTab === 'Settings' && (
           <section className="settings-grid settings-page-grid">
+            <div className="settings-main-stack">
             <div className="panel large settings-main-panel">
               <div className="settings-panel-header">
                 <div>
@@ -5299,7 +5331,7 @@ function App() {
                         { value: 'white', label: 'Белый' }
                       ]}
                       value={settings.accent || 'red'}
-                      onChange={(val: string) => setSettings({ ...settings, accent: val as NonNullable<Settings['accent']> })}
+                      onChange={(val: string) => updateAppearance({ accent: val as NonNullable<Settings['accent']> })}
                       placeholder="Выберите акцент"
                     />
                   </div>
@@ -5310,7 +5342,7 @@ function App() {
                     <CustomSelect
                       options={[{ value: 'dark', label: 'Тёмная' }, { value: 'light', label: 'Светлая' }]}
                       value={settings.theme}
-                      onChange={(val: string) => setSettings({ ...settings, theme: val as Settings['theme'] })}
+                      onChange={(val: string) => updateAppearance({ theme: val as Settings['theme'] })}
                       placeholder="Выберите тему"
                     />
                   </div>
@@ -5324,7 +5356,7 @@ function App() {
                         { value: 'en', label: 'Английский' }
                       ]}
                       value={launcherLanguage}
-                      onChange={(val: string) => setSettings({ ...settings, language: val as LauncherLanguage })}
+                      onChange={(val: string) => updateAppearance({ language: val as LauncherLanguage })}
                       placeholder="Выберите язык"
                     />
                   </div>
@@ -5338,7 +5370,7 @@ function App() {
                         { value: 'minecraft', label: 'Майнкрафт' }
                       ]}
                       value={launcherFontStyle}
-                      onChange={(val: string) => setSettings({ ...settings, fontStyle: val as LauncherFontStyle })}
+                      onChange={(val: string) => updateAppearance({ fontStyle: val as LauncherFontStyle })}
                       placeholder="Выберите шрифт"
                     />
                   </div>
@@ -5358,7 +5390,7 @@ function App() {
                     />
                   </div>
                 </label>
-                <label>
+                <label className="settings-lan-field">
                   Offline LAN Compatibility
                   <div style={{ marginTop: 8 }}>
                     <CustomSelect
@@ -5372,52 +5404,9 @@ function App() {
                     />
                   </div>
                 </label>
-                <label className="settings-game-folder-field">
-                  Файлы игры
-                  <div>
-                    <button type="button" className="outline-button settings-folder-button" aria-label="Открыть папку игры" onClick={handleOpenGameFolder}>
-                      <Icon name="folder" /><span>Открыть папку игры</span>
-                    </button>
-                  </div>
-                </label>
-                <button
-                  type="button"
-                  className={`settings-toggle-card ${settings.fullscreen ? 'active' : ''}`}
-                  onClick={() => setSettings({ ...settings, fullscreen: !settings.fullscreen })}
-                  aria-pressed={settings.fullscreen}
-                >
-                  <div className="settings-toggle-copy">
-                    <span className="settings-toggle-eyebrow">Запуск</span>
-                    <span className="settings-toggle-title">Полноэкранный режим</span>
-                    <span className="settings-toggle-text">
-                      Minecraft будет открываться сразу на весь экран при запуске из лаунчера.
-                    </span>
-                  </div>
-                  <span className={`settings-toggle-pill ${settings.fullscreen ? 'active' : ''}`}>
-                    <span className="settings-toggle-thumb" />
-                  </span>
-                </button>
                 <button className="button" onClick={handleSaveSettings}>Сохранить настройки</button>
               </div>
             </div>
-
-            <div className="settings-side-stack">
-              <div className="panel small auth-panel settings-side-panel">
-                <div className="panel-title">Авторизация</div>
-                <label>
-                  Email
-                  <input value={loginState.email} onChange={(e) => setLoginState({ ...loginState, email: e.target.value })} />
-                </label>
-                <label>
-                  Пароль
-                  <input type="password" value={loginState.password} onChange={(e) => setLoginState({ ...loginState, password: e.target.value })} />
-                </label>
-                <div className="button-row">
-                  <button className="outline-button" onClick={() => setRegisterMode(!registerMode)}>{registerMode ? 'Войти' : 'Регистрация'}</button>
-                  <button className="button" onClick={handleLogin}>{registerMode ? 'Зарегистрироваться' : 'Войти'}</button>
-                </div>
-                <p className="hint">Локальная авторизация хранится безопасно в хранилище KuroLauncher.</p>
-              </div>
 
               <div className="panel profile-settings-panel settings-profile-panel">
                 <div className="profile-settings-heading">
@@ -5478,16 +5467,58 @@ function App() {
                 </div>
               </div>
             </div>
+
+            <div className="settings-side-stack">
+              <UpdateSettings updates={launcherUpdates} language={launcherLanguage} version={APP_VERSION} />
+              <section className="panel settings-launch-panel settings-side-panel">
+                <div className="panel-title">Настройки запуска</div>
+                <button
+                  type="button"
+                  className={`settings-toggle-card ${settings.fullscreen ? 'active' : ''}`}
+                  onClick={() => setSettings({ ...settings, fullscreen: !settings.fullscreen })}
+                  aria-pressed={settings.fullscreen}
+                >
+                  <div className="settings-toggle-copy">
+                    <span className="settings-toggle-title">Полноэкранный режим</span>
+                    <span className="settings-toggle-text">
+                      Minecraft будет открываться сразу на весь экран при запуске из лаунчера.
+                    </span>
+                  </div>
+                  <span className={`settings-toggle-pill ${settings.fullscreen ? 'active' : ''}`}>
+                    <span className="settings-toggle-thumb" />
+                  </span>
+                </button>
+                <button type="button" className="outline-button settings-folder-button" aria-label="Открыть папку игры" onClick={handleOpenGameFolder}>
+                  <Icon name="folder" /><span>Открыть папку игры</span>
+                </button>
+              </section>
+              <div className="panel small auth-panel settings-side-panel">
+                <div className="panel-title">Авторизация</div>
+                <label>
+                  Email
+                  <input value={loginState.email} onChange={(e) => setLoginState({ ...loginState, email: e.target.value })} />
+                </label>
+                <label>
+                  Пароль
+                  <input type="password" value={loginState.password} onChange={(e) => setLoginState({ ...loginState, password: e.target.value })} />
+                </label>
+                <div className="button-row">
+                  <button className="outline-button" onClick={() => setRegisterMode(!registerMode)}>{registerMode ? 'Войти' : 'Регистрация'}</button>
+                  <button className="button" onClick={handleLogin}>{registerMode ? 'Зарегистрироваться' : 'Войти'}</button>
+                </div>
+                <p className="hint">Локальная авторизация хранится безопасно в хранилище KuroLauncher.</p>
+              </div>
+            </div>
           </section>
         )}
       </main>
       </div>
 
       {/* Custom Confirm/Alert Dialog */}
-      {confirmDialog && (
-        <div className="modal-overlay" onClick={() => confirmDialog!.onCancel?.()}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>{confirmDialog!.onCancel ? 'Подтверждение' : 'Внимание'}</h3>
+      <AnimatePresence initial={false}>{confirmDialog && (
+        <MotionSurface key="confirmation" kind="backdrop" className="modal-overlay" onClick={() => confirmDialog!.onCancel?.()}>
+          <MotionSurface kind="modal" className="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" onClick={(e) => e.stopPropagation()}>
+            <h3 id="confirmation-title">{confirmDialog!.onCancel ? 'Подтверждение' : 'Внимание'}</h3>
             <p>{confirmDialog!.message}</p>
             <div className="modal-actions">
               {confirmDialog!.onCancel && (
@@ -5495,9 +5526,9 @@ function App() {
               )}
               <button className="btn btn-primary" onClick={() => confirmDialog!.onConfirm()}>OK</button>
             </div>
-          </div>
-        </div>
-      )}
+          </MotionSurface>
+        </MotionSurface>
+      )}</AnimatePresence>
     </div>
   )
 }

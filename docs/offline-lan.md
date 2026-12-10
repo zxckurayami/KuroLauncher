@@ -86,15 +86,19 @@ server, не меняет login listeners, session services или authenticatio
 ```text
 npm run build:lan
 npm run test:lan
-npm run test:auth
-npm run test:runtime
+npm run test:native
 npm run test:ui-state
-npm run build
+npm run build:native
+npm run test:desktop
 ```
 
-Автотесты проверяют Java VM, SRG-имена Forge и intermediary-имена Fabric,
+`test:lan` запускает настоящий JVM-тест агента: имена Forge и Fabric,
 изолированный загрузчик классов, отсутствие изменений выделенного сервера,
-вычисление UUID, исключение Microsoft-профилей и целостность кеша.
+Java offline UUID и загрузку JAR из пути с пробелами и Unicode. Этот тест не
+проверяет политику запуска или кеш Rust-лаунчера через устаревшие JS-модели.
+`test:native` проверяет Rust-модули, включая авторизацию, UUID и параметры
+запуска; `test:ui-state` — актуальное состояние интерфейса, а `test:desktop` —
+собранное Tauri-приложение в отдельной временной папке, без реальных профилей.
 Дополнительная проверка официального/Forge-файла Minecraft выполняется при
 передаче `KURO_LAN_CLIENT_JAR`, `KURO_LAN_CLIENT_MAPPINGS`, `KURO_LAN_FORGE_JAR`.
 Изменение должно составлять ровно один байт, без изменения размеров инструкций
